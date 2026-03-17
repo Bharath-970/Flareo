@@ -311,15 +311,24 @@ export class AuthService {
     });
   }
 
+  private static readonly RESERVED_SLUGS = new Set([
+    'api', 'auth', 'admin', 'login', 'register', 'signup', 'logout',
+    'dashboard', 'settings', 'billing', 'webhook', 'health', 'static',
+    'www', 'mail', 'flareo', 'support', 'help', 'about', 'pricing',
+  ]);
+
   private async generateUniqueSlug(name: string): Promise<string> {
     const base = name
       .toLowerCase()
       .replace(/[^a-z0-9]/g, '-')
       .replace(/-+/g, '-')
       .replace(/^-|-$/g, '')
-      .substring(0, 50);
+      .substring(0, 50) || 'org';
 
-    let slug = base;
+    // Append suffix if base hits a reserved word
+    const safeBase = AuthService.RESERVED_SLUGS.has(base) ? `${base}-org` : base;
+
+    let slug = safeBase;
     let attempt = 0;
 
     while (true) {
@@ -329,7 +338,7 @@ export class AuthService {
       });
       if (!existing) break;
       attempt++;
-      slug = `${base}-${attempt}`;
+      slug = `${safeBase}-${attempt}`;
     }
 
     return slug;

@@ -1,8 +1,21 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { ReportsService, ReportParameters } from './reports.service';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
-import { IsEnum, IsNotEmpty, IsObject, IsOptional, IsString } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsEnum, IsNotEmpty, IsObject, IsOptional, IsString, IsUUID } from 'class-validator';
 import { ExportFormat } from '@flareo/shared';
+
+class ReportParametersDto implements ReportParameters {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsUUID('4', { each: true })
+  accountIds?: string[];
+
+  startDate!: string;
+  endDate!: string;
+  groupBy?: 'service' | 'region' | 'date';
+  services?: string[];
+}
 
 class CreateReportDto {
   @IsString()
@@ -10,7 +23,7 @@ class CreateReportDto {
   name!: string;
 
   @IsObject()
-  parameters!: ReportParameters;
+  parameters!: ReportParametersDto;
 
   @IsOptional()
   @IsEnum(ExportFormat)

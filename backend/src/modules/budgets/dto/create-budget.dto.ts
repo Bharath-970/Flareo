@@ -8,6 +8,7 @@ import {
   IsPositive,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -43,6 +44,7 @@ export class CreateBudgetDto {
 
   @IsNumber()
   @IsPositive()
+  @Max(1_000_000_000)
   amount!: number;
 
   @IsOptional()

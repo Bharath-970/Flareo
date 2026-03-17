@@ -101,6 +101,9 @@ export class ReportsService {
       where: { id, organizationId },
     });
     if (!report) throw new NotFoundException('Report not found');
+    if (report.expiresAt && report.expiresAt < new Date()) {
+      throw new NotFoundException('Report has expired');
+    }
     return report;
   }
 
