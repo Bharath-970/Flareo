@@ -413,18 +413,22 @@ const features: Feature[] = [
   {
     icon: ShieldCheck,
     title: 'Bank-grade security',
-    description: 'AES-256-GCM authenticated encryption, httpOnly session cookies, and SOC 2-aligned access controls keep your credentials safe.',
+    description: 'AES-256-GCM encryption, httpOnly cookies, rate-limited auth, input sanitization, and RBAC — security built into every layer.',
     color: 'bg-emerald-50 text-emerald-600',
     detail: {
-      problem: 'Your cloud credentials are the keys to your infrastructure. A leaked AWS access key can rack up hundreds of thousands in compute charges in hours. Most SaaS tools store credentials with weak or no encryption.',
+      problem: 'Your cloud credentials are the keys to your infrastructure. A leaked AWS access key can rack up hundreds of thousands in compute charges in hours. Most SaaS tools store credentials with weak encryption or expose session tokens to JavaScript.',
       how: [
-        'AES-256-GCM authenticated encryption — credentials are encrypted at rest with a unique IV per record, and the auth tag prevents tampering',
-        'Session tokens stored exclusively in httpOnly cookies — inaccessible to JavaScript, eliminating XSS-based token theft',
-        'Role-based access control (Admin / Finance / Engineer / Viewer) limits who can see or modify credentials',
+        'AES-256-GCM authenticated encryption — every credential is encrypted at rest with a unique IV; the auth tag detects any tampering before decryption',
+        'Session tokens live exclusively in httpOnly, SameSite=strict cookies — JavaScript can never read them, blocking XSS-based session theft',
+        'AWS credentials verified via STS GetCallerIdentity before storage — invalid keys are rejected instantly, never written to disk',
+        'GCP service account keys validated against google-auth-library — no placeholder tokens, no silent failures',
+        'All auth endpoints rate-limited: 5 logins/min, 3 registrations/hr, 30 /me checks/min, 60 webhook calls/min',
+        'Account lockout after 10 failed logins with automatic 15-minute unlock',
+        'Input sanitization on every endpoint strips HTML, blocks SQL injection and XSS payloads before they reach the database',
+        'Role-based access control (Admin / Finance / Engineer / Viewer) scopes every action',
         'Full audit log of every credential access, member change, and billing event',
-        'Account lockout after 10 failed logins with automatic unlock after 15 minutes',
       ],
-      outcome: 'Your cloud credentials are safer with Flareo than in a .env file on a developer\'s laptop.',
+      outcome: 'Your cloud credentials are safer with Flareo than in a .env file on a developer\'s laptop — and safer than most tools charging 10× the price.',
     },
   },
 ];
@@ -688,7 +692,7 @@ function Pricing() {
 function About() {
   const pillars = [
     { title: 'Built for engineers', body: 'We know you have better things to do than stare at billing dashboards. Flareo surfaces what matters — anomalies, savings, forecasts — so you can get back to building.' },
-    { title: 'Privacy first', body: 'Credentials are encrypted with AES-256-GCM authenticated encryption. Session tokens live exclusively in httpOnly cookies — never in JavaScript. Strong password policy and session management are enforced for every account.' },
+    { title: 'Privacy first', body: 'Cloud credentials are encrypted with AES-256-GCM before touching the database — every record gets a unique IV, the auth tag detects tampering. Session tokens live only in httpOnly, SameSite=strict cookies. AWS and GCP credentials are verified against real cloud APIs before storage. Rate limiting, input sanitization, and account lockout are on by default for every account.' },
     { title: 'No vendor lock-in', body: 'Works across AWS, GCP, Azure, and DigitalOcean simultaneously. Export everything as CSV or PDF any time — your data is always yours.' },
   ];
 
@@ -747,9 +751,9 @@ function FinalCTA() {
           <div className="mt-6 flex items-center justify-center gap-6 flex-wrap">
             {[
               { Icon: Lock, label: 'AES-256-GCM encrypted' },
-              { Icon: Cookie, label: 'httpOnly session cookies' },
-              { Icon: ShieldCheck, label: 'SOC 2 aligned' },
-              { Icon: Key, label: 'Strong password policy' },
+              { Icon: Cookie, label: 'httpOnly · SameSite=strict' },
+              { Icon: ShieldCheck, label: 'Rate-limited auth' },
+              { Icon: Key, label: 'Credential verified at connect' },
             ].map(b => (
               <span key={b.label} className="flex items-center gap-1.5 text-[11px] text-stone-500">
                 <b.Icon className="h-3 w-3 text-stone-400" strokeWidth={2} />
