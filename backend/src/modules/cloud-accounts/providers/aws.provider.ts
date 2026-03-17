@@ -4,6 +4,7 @@ import {
   GetCostAndUsageCommand,
   Granularity,
 } from '@aws-sdk/client-cost-explorer';
+import { STSClient, GetCallerIdentityCommand } from '@aws-sdk/client-sts';
 import { format } from 'date-fns';
 import {
   ICloudProvider,
@@ -15,46 +16,53 @@ import {
 export class AwsProvider implements ICloudProvider {
   private readonly logger = new Logger(AwsProvider.name);
 
-  private getClient(credentials: CloudProviderCredentials): CostExplorerClient {
+  private getAwsCredentials(credentials: CloudProviderCredentials) {
+    return {
+      accessKeyId: credentials.accessKeyId!,
+      secretAccessKey: credentials.secretAccessKey!,
+      ...(credentials.sessionToken ? { sessionToken: credentials.sessionToken } : {}),
+    };
+  }
+
+  private getCostExplorerClient(credentials: CloudProviderCredentials): CostExplorerClient {
+    // Cost Explorer is always us-east-1 regardless of account region
     return new CostExplorerClient({
+      region: 'us-east-1',
+      credentials: this.getAwsCredentials(credentials),
+      requestHandler: { requestTimeout: 25000 },
+    });
+  }
+
+  private getStsClient(credentials: CloudProviderCredentials): STSClient {
+    return new STSClient({
       region: credentials.region ?? 'us-east-1',
-      credentials: {
-        accessKeyId: credentials.accessKeyId!,
-        secretAccessKey: credentials.secretAccessKey!,
-      },
-      requestHandler: {
-        requestTimeout: 25000,
-      },
+      credentials: this.getAwsCredentials(credentials),
+      requestHandler: { requestTimeout: 10000 },
     });
   }
 
   async verifyCredentials(credentials: CloudProviderCredentials): Promise<boolean> {
-    try {
-      const client = this.getClient(credentials);
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      const today = new Date();
+    if (!credentials.accessKeyId || !credentials.secretAccessKey) {
+      this.logger.warn('AWS credential verification failed: missing accessKeyId or secretAccessKey');
+      return false;
+    }
 
-      await client.send(
-        new GetCostAndUsageCommand({
-          TimePeriod: {
-            Start: format(yesterday, 'yyyy-MM-dd'),
-            End: format(today, 'yyyy-MM-dd'),
-          },
-          Granularity: Granularity.DAILY,
-          Metrics: ['UnblendedCost'],
-        }),
-      );
+    try {
+      // Use STS GetCallerIdentity — cheapest/fastest credential check, no billing needed
+      const sts = this.getStsClient(credentials);
+      await sts.send(new GetCallerIdentityCommand({}));
       return true;
     } catch (err) {
-      this.logger.warn(`AWS credential verification failed: ${(err as Error).message}`);
+      const msg = (err as Error).message;
+      this.logger.warn(`AWS credential verification failed: ${msg}`);
       return false;
     }
   }
 
-  async getAccountId(_credentials: CloudProviderCredentials): Promise<string> {
-    // In a real implementation, use STS GetCallerIdentity
-    return 'aws-account-id';
+  async getAccountId(credentials: CloudProviderCredentials): Promise<string> {
+    const sts = this.getStsClient(credentials);
+    const identity = await sts.send(new GetCallerIdentityCommand({}));
+    return identity.Account ?? 'unknown';
   }
 
   async getCostData(
@@ -62,7 +70,7 @@ export class AwsProvider implements ICloudProvider {
     startDate: Date,
     endDate: Date,
   ): Promise<CostDataPoint[]> {
-    const client = this.getClient(credentials);
+    const client = this.getCostExplorerClient(credentials);
     const results: CostDataPoint[] = [];
 
     let nextPageToken: string | undefined;
@@ -90,13 +98,9 @@ export class AwsProvider implements ICloudProvider {
         for (const group of result.Groups ?? []) {
           const service = group.Keys?.[0] ?? 'Unknown';
           const region = group.Keys?.[1] ?? 'global';
-          const amount = parseFloat(
-            group.Metrics?.['UnblendedCost']?.Amount ?? '0',
-          );
+          const amount = parseFloat(group.Metrics?.['UnblendedCost']?.Amount ?? '0');
           const currency = group.Metrics?.['UnblendedCost']?.Unit ?? 'USD';
-          const usageQuantity = parseFloat(
-            group.Metrics?.['UsageQuantity']?.Amount ?? '0',
-          );
+          const usageQuantity = parseFloat(group.Metrics?.['UsageQuantity']?.Amount ?? '0');
 
           if (amount > 0) {
             results.push({

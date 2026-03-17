@@ -11,7 +11,23 @@ import {
   ResponsiveContainer, PieChart, Pie, Cell, Legend,
 } from 'recharts';
 
-const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899'];
+const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#06B6D4', '#84CC16', '#F97316'];
+
+const SHORT_NAMES: Record<string, string> = {
+  'Amazon EC2': 'EC2',
+  'Amazon RDS': 'RDS',
+  'Amazon S3': 'S3',
+  'AWS Lambda': 'Lambda',
+  'Amazon CloudFront': 'CloudFront',
+  'Elastic Load Balancing': 'Load Balancer',
+  'Amazon Route 53': 'Route 53',
+  'Amazon CloudWatch': 'CloudWatch',
+  'AWS Data Transfer': 'Data Transfer',
+};
+
+function shortName(service: string) {
+  return SHORT_NAMES[service] ?? service.replace(/^Amazon |^AWS /, '');
+}
 
 export default function AnalyticsPage() {
   const { organization } = useAuthStore();
@@ -114,18 +130,31 @@ export default function AnalyticsPage() {
         <div className="bg-white rounded-lg border border-gray-200 p-6">
           <h2 className="text-base font-semibold text-gray-900 mb-4">Service Breakdown</h2>
           {breakdown && breakdown.length > 0 ? (
-            <ResponsiveContainer width="100%" height={220}>
-              <PieChart>
-                <Pie data={breakdown} dataKey="amount" nameKey="service" cx="50%" cy="50%" outerRadius={80} label={({ service }: { service: string }) => service.split(' ')[0]}>
-                  {breakdown.map((_, i) => (
-                    <Cell key={i} fill={COLORS[i % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip formatter={(v: number) => formatCurrency(v, currency)} />
-              </PieChart>
-            </ResponsiveContainer>
+            <div className="flex gap-4 items-center">
+              <div className="shrink-0" style={{ width: 160, height: 160 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={breakdown} dataKey="amount" nameKey="service" cx="50%" cy="50%" innerRadius={45} outerRadius={75} paddingAngle={2}>
+                      {breakdown.map((_, i) => (
+                        <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(v: number) => formatCurrency(v, currency)} labelFormatter={(label: string) => shortName(label)} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="flex-1 space-y-1.5 min-w-0">
+                {breakdown.slice(0, 7).map((item, i) => (
+                  <div key={item.service} className="flex items-center gap-2">
+                    <span className="shrink-0 w-2.5 h-2.5 rounded-full" style={{ background: COLORS[i % COLORS.length] }} />
+                    <span className="text-xs text-gray-600 truncate flex-1">{shortName(item.service)}</span>
+                    <span className="text-xs font-medium text-gray-900 shrink-0">{formatCurrency(item.amount, currency)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           ) : (
-            <div className="h-52 flex items-center justify-center text-gray-400 text-sm">No data yet</div>
+            <div className="h-40 flex items-center justify-center text-gray-400 text-sm">No data yet</div>
           )}
         </div>
 

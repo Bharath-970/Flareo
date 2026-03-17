@@ -33,7 +33,7 @@ export class CostSyncService {
 
   async enqueueAllActiveAccounts(daysDelta = 2): Promise<void> {
     const accounts = await this.prisma.cloudAccount.findMany({
-      where: { isActive: true, status: 'ACTIVE' },
+      where: { isActive: true, status: 'ACTIVE' as const },
       select: { id: true, organizationId: true, provider: true },
     });
 
@@ -178,9 +178,9 @@ export class CostSyncService {
               cloudAccountId,
               date: point.date,
               service: point.service,
-              region: point.region,
-              resourceId: point.resourceId,
-              usageType: point.usageType,
+              region: point.region ?? '',
+              resourceId: point.resourceId ?? '',
+              usageType: point.usageType ?? '',
               amount: new Decimal(point.amount),
               currency: point.currency,
               usageQuantity: point.usageQuantity

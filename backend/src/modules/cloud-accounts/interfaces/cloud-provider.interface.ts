@@ -16,6 +16,7 @@ export interface CloudProviderCredentials {
   // AWS
   accessKeyId?: string;
   secretAccessKey?: string;
+  sessionToken?: string;
   region?: string;
   roleArn?: string;
 
