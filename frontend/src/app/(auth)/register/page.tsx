@@ -1,0 +1,254 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { motion } from 'framer-motion';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { Zap, ArrowRight } from 'lucide-react';
+import { api } from '@/lib/api';
+import { useAuthStore } from '@/store/auth.store';
+
+const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&^#\-_])[A-Za-z\d@$!%*?&^#\-_]{10,}$/;
+
+const registerSchema = z.object({
+  firstName: z.string().min(1, 'First name is required').max(50),
+  lastName: z.string().min(1, 'Last name is required').max(50),
+  email: z.string().email('Invalid email address'),
+  password: z.string()
+    .min(10, 'Password must be at least 10 characters')
+    .regex(PASSWORD_REGEX, 'Must contain uppercase, lowercase, number, and special character'),
+  organizationName: z.string().min(1, 'Company name is required').max(100),
+});
+
+function passwordStrength(pw: string): { score: number; label: string; color: string } {
+  let score = 0;
+  if (pw.length >= 10) score++;
+  if (/[A-Z]/.test(pw)) score++;
+  if (/[a-z]/.test(pw)) score++;
+  if (/\d/.test(pw)) score++;
+  if (/[@$!%*?&^#\-_]/.test(pw)) score++;
+  const map = [
+    { label: '', color: 'bg-stone-200' },
+    { label: 'Very weak', color: 'bg-red-500' },
+    { label: 'Weak', color: 'bg-orange-400' },
+    { label: 'Fair', color: 'bg-yellow-400' },
+    { label: 'Strong', color: 'bg-blue-500' },
+    { label: 'Very strong', color: 'bg-emerald-500' },
+  ];
+  return { score, ...map[score]! };
+}
+
+type RegisterForm = z.infer<typeof registerSchema>;
+
+interface MeResponse {
+  data: {
+    id: string; email: string; firstName: string; lastName: string; avatarUrl?: string;
+    memberships: Array<{ role: string; organization: { id: string; name: string; slug: string; currency: string; timezone: string } }>;
+  };
+}
+
+export default function RegisterPage() {
+  const router = useRouter();
+  const { setAuth } = useAuthStore();
+  const [error, setError] = useState<string | null>(null);
+  const [pwValue, setPwValue] = useState('');
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<RegisterForm>({ resolver: zodResolver(registerSchema) });
+
+  const onSubmit = async (data: RegisterForm) => {
+    setError(null);
+    try {
+      // Backend sets httpOnly cookies — no tokens in response body
+      await api.post('/auth/register', data);
+
+      const meRes = await api.get<MeResponse>('/auth/me');
+      const user = meRes.data.data;
+      const membership = user.memberships[0]!;
+
+      setAuth({
+        user: { id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, avatarUrl: user.avatarUrl },
+        organization: membership.organization,
+        role: membership.role,
+      });
+
+      // Redirect to email verification — OTP was sent on register
+      router.push('/verify-email');
+    } catch (err: unknown) {
+      const axiosErr = err as { response?: { data?: { message?: string | string[] } } };
+      const msg = axiosErr.response?.data?.message;
+      setError(Array.isArray(msg) ? msg[0] : msg ?? 'Registration failed.');
+    }
+  };
+
+  return (
+    <div className="relative min-h-screen bg-[#FAFAF7] flex">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70" />
+      {/* Left panel */}
+      <div className="hidden lg:flex lg:w-1/2 bg-stone-900 flex-col justify-between p-12">
+        <Link href="/" className="flex items-center gap-2.5">
+          <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
+            <Zap className="h-4 w-4 text-white" />
+          </div>
+          <span className="text-xl font-bold text-white">Flareo</span>
+        </Link>
+
+        <div>
+          <h2 className="font-serif text-3xl font-bold text-white leading-snug mb-2">
+            Your cloud bill,<br />finally under control.
+          </h2>
+          <p className="text-stone-400 text-sm mb-8">Connect in minutes. Spot waste, cut costs, and never get surprised by a bill again.</p>
+          <div className="space-y-3">
+            {[
+              { label: 'One-click sync with AWS, GCP, Azure & DigitalOcean', color: '#60a5fa' },
+              { label: 'AI-powered anomaly detection before budgets blow', color: '#a78bfa' },
+              { label: 'Rightsizing & reserved instance recommendations', color: '#34d399' },
+              { label: 'AES-256-GCM encryption · httpOnly sessions · Zero-trust', color: '#f97316' },
+            ].map(f => (
+              <div key={f.label} className="flex items-center gap-3">
+                <span className="h-1.5 w-1.5 rounded-full flex-shrink-0" style={{ background: f.color }} />
+                <p className="text-stone-300 text-sm">{f.label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex gap-8">
+          {[['$0', 'to start — free trial'], ['23%', 'avg savings found'], ['5 min', 'to first insight']].map(([v, l]) => (
+            <div key={l}>
+              <div className="font-serif text-2xl font-bold text-white">{v}</div>
+              <div className="text-stone-400 text-xs">{l}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Right panel */}
+      <div className="relative flex-1 flex items-center justify-center p-8">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+          className="w-full max-w-sm"
+        >
+          {/* Mobile logo */}
+          <Link href="/" className="lg:hidden flex items-center gap-2 mb-8">
+            <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center">
+              <Zap className="h-3.5 w-3.5 text-white" />
+            </div>
+            <span className="text-lg font-bold text-stone-900">Flareo</span>
+          </Link>
+
+          <h1 className="font-serif text-3xl font-bold text-stone-900 mb-2">Create your account</h1>
+          <p className="text-stone-500 text-sm mb-8">14-day free trial. No credit card required.</p>
+
+          {error && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm mb-6"
+            >
+              {error}
+            </motion.div>
+          )}
+
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm font-medium text-stone-700 mb-1.5">First name</label>
+                <input
+                  {...register('firstName')}
+                  placeholder="Jane"
+                  className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                />
+                {errors.firstName && <p className="text-red-500 text-xs mt-1">{errors.firstName.message}</p>}
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-stone-700 mb-1.5">Last name</label>
+                <input
+                  {...register('lastName')}
+                  placeholder="Doe"
+                  className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                />
+                {errors.lastName && <p className="text-red-500 text-xs mt-1">{errors.lastName.message}</p>}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-stone-700 mb-1.5">Company name</label>
+              <input
+                {...register('organizationName')}
+                placeholder="Acme Inc."
+                className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+              />
+              {errors.organizationName && <p className="text-red-500 text-xs mt-1">{errors.organizationName.message}</p>}
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-stone-700 mb-1.5">Email</label>
+              <input
+                {...register('email')}
+                type="email"
+                placeholder="you@company.com"
+                autoComplete="off"
+                className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+              />
+              {errors.email && <p className="text-red-500 text-xs mt-1">{errors.email.message}</p>}
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-stone-700 mb-1.5">Password</label>
+              <input
+                {...register('password')}
+                type="password"
+                placeholder="Min. 10 chars with upper, number, symbol"
+                autoComplete="off"
+                onChange={e => { setPwValue(e.target.value); register('password').onChange(e); }}
+                className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+              />
+              {pwValue && (() => {
+                const s = passwordStrength(pwValue);
+                return (
+                  <div className="mt-2">
+                    <div className="flex gap-1 mb-1">
+                      {[1,2,3,4,5].map(i => (
+                        <div key={i} className={`h-1 flex-1 rounded-full transition-all ${i <= s.score ? s.color : 'bg-stone-200'}`} />
+                      ))}
+                    </div>
+                    {s.label && <p className="text-xs text-stone-500">{s.label}</p>}
+                  </div>
+                );
+              })()}
+              {errors.password && <p className="text-red-500 text-xs mt-1">{errors.password.message}</p>}
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full flex items-center justify-center gap-2 bg-stone-900 text-white font-semibold py-3 rounded-xl hover:bg-stone-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+            >
+              {isSubmitting ? (
+                <span className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              ) : (
+                <>Create free account <ArrowRight className="h-4 w-4" /></>
+              )}
+            </button>
+          </form>
+
+          <p className="text-center text-sm text-stone-500 mt-6">
+            Already have an account?{' '}
+            <Link href="/login" className="text-blue-600 font-semibold hover:text-blue-700">
+              Sign in
+            </Link>
+          </p>
+        </motion.div>
+      </div>
+    </div>
+  );
+}

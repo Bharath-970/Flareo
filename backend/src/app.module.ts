@@ -1,0 +1,110 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
+import { APP_GUARD } from '@nestjs/core';
+
+import { appConfig, appConfigSchema } from './config/app.config';
+import { databaseConfig, databaseConfigSchema } from './config/database.config';
+import { redisConfig, redisConfigSchema } from './config/redis.config';
+import { jwtConfig, jwtConfigSchema } from './config/jwt.config';
+import { encryptionConfig, encryptionConfigSchema } from './config/encryption.config';
+import { razorpayConfig, razorpayConfigSchema } from './config/razorpay.config';
+import { sendgridConfig, sendgridConfigSchema } from './config/sendgrid.config';
+
+import { PrismaModule } from './prisma/prisma.module';
+import { RedisModule } from './redis/redis.module';
+
+import { AuthModule } from './modules/auth/auth.module';
+import { UsersModule } from './modules/users/users.module';
+import { OrganizationsModule } from './modules/organizations/organizations.module';
+import { CloudAccountsModule } from './modules/cloud-accounts/cloud-accounts.module';
+import { CostSyncModule } from './modules/cost-sync/cost-sync.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { RecommendationsModule } from './modules/recommendations/recommendations.module';
+import { BudgetsModule } from './modules/budgets/budgets.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { BillingModule } from './modules/billing/billing.module';
+import { ReportsModule } from './modules/reports/reports.module';
+import { AuditLogModule } from './common/services/audit-log.module';
+
+import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
+import { RolesGuard } from './common/guards/roles.guard';
+import { ThrottlerGuard } from '@nestjs/throttler';
+
+import * as Joi from 'joi';
+
+@Module({
+  imports: [
+    // ─── Config ────────────────────────────────────────────────────────────
+    ConfigModule.forRoot({
+      isGlobal: true,
+      load: [
+        appConfig,
+        databaseConfig,
+        redisConfig,
+        jwtConfig,
+        encryptionConfig,
+        razorpayConfig,
+        sendgridConfig,
+      ],
+      validationSchema: appConfigSchema
+        .concat(databaseConfigSchema)
+        .concat(redisConfigSchema)
+        .concat(jwtConfigSchema)
+        .concat(encryptionConfigSchema),
+      validationOptions: {
+        allowUnknown: true,
+        abortEarly: false,
+      },
+    }),
+
+    // ─── Rate Limiting (Redis-backed) ─────────────────────────────────────
+    ThrottlerModule.forRoot([
+      {
+        name: 'global',
+        ttl: 60000,   // 1 minute
+        limit: 100,   // 100 requests per minute per IP
+      },
+    ]),
+
+    // ─── Cron Scheduling ──────────────────────────────────────────────────
+    ScheduleModule.forRoot(),
+
+    // ─── Infrastructure ───────────────────────────────────────────────────
+    PrismaModule,
+    RedisModule,
+    AuditLogModule,
+
+    // ─── Feature Modules ──────────────────────────────────────────────────
+    AuthModule,
+    UsersModule,
+    OrganizationsModule,
+    CloudAccountsModule,
+    CostSyncModule,
+    AnalyticsModule,
+    RecommendationsModule,
+    BudgetsModule,
+    NotificationsModule,
+    BillingModule,
+    ReportsModule,
+  ],
+  providers: [
+    // Global rate limiting — ThrottlerGuard must be first so it runs before auth
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+    // Global JWT guard — all routes protected unless @Public()
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+    // Global RBAC guard — enforces @Roles() decorator
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
+  ],
+})
+export class AppModule {}

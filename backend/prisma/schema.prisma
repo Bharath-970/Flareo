@@ -1,0 +1,458 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  FINANCE
+  ENGINEER
+  VIEWER
+}
+
+enum CloudProvider {
+  AWS
+  GCP
+  AZURE
+  DIGITALOCEAN
+}
+
+enum AccountStatus {
+  ACTIVE
+  INACTIVE
+  ERROR
+  PENDING_VERIFICATION
+}
+
+enum SyncStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+}
+
+enum RecommendationType {
+  IDLE_RESOURCE
+  RIGHTSIZING
+  RESERVED_INSTANCE
+  SPOT_INSTANCE
+  STORAGE_OPTIMIZATION
+  NETWORK_OPTIMIZATION
+}
+
+enum RecommendationStatus {
+  OPEN
+  IN_PROGRESS
+  APPLIED
+  DISMISSED
+}
+
+enum BudgetPeriod {
+  DAILY
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+}
+
+enum AlertThresholdType {
+  PERCENTAGE
+  ABSOLUTE
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  UNPAID
+}
+
+enum PlanTier {
+  STARTER
+  PROFESSIONAL
+  ENTERPRISE
+}
+
+enum ExportFormat {
+  CSV
+  PDF
+  XLSX
+}
+
+enum AnomalySeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+// ─── Users & Auth ────────────────────────────────────────────────────────────
+
+model User {
+  id                     String    @id @default(uuid()) @db.Uuid
+  email                  String    @unique
+  passwordHash           String    @map("password_hash")
+  firstName              String    @map("first_name")
+  lastName               String    @map("last_name")
+  avatarUrl              String?   @map("avatar_url")
+  isEmailVerified        Boolean   @default(false) @map("is_email_verified")
+  emailVerifyToken       String?   @map("email_verify_token")
+  passwordResetToken     String?   @map("password_reset_token")
+  passwordResetExpiresAt DateTime? @map("password_reset_expires_at")
+  failedLoginCount       Int       @default(0) @map("failed_login_count")
+  lockedUntil            DateTime? @map("locked_until")
+  lastLoginAt            DateTime? @map("last_login_at")
+  lastLoginIp            String?   @map("last_login_ip")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+
+  memberships   OrganizationMember[]
+  refreshTokens RefreshToken[]
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  isRevoked Boolean  @default(false) @map("is_revoked")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@map("refresh_tokens")
+}
+
+// ─── Organizations (Multi-Tenant) ────────────────────────────────────────────
+
+model Organization {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String   @unique
+  logoUrl   String?  @map("logo_url")
+  website   String?
+  timezone  String   @default("UTC")
+  currency  String   @default("INR")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  members       OrganizationMember[]
+  cloudAccounts CloudAccount[]
+  budgets       Budget[]
+  reports       Report[]
+  subscription  Subscription?
+  auditLogs     AuditLog[]
+  alerts        Alert[]
+
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  role            Role     @default(VIEWER)
+  invitedByUserId String?  @map("invited_by_user_id") @db.Uuid
+  joinedAt        DateTime @default(now()) @map("joined_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([organizationId])
+  @@index([userId])
+  @@map("organization_members")
+}
+
+// ─── Cloud Accounts ───────────────────────────────────────────────────────────
+
+model CloudAccount {
+  id              String        @id @default(uuid()) @db.Uuid
+  organizationId  String        @map("organization_id") @db.Uuid
+  provider        CloudProvider
+  name            String
+  accountId       String?       @map("account_id")
+  encryptedCreds  String        @map("encrypted_creds")
+  credIv          String        @map("cred_iv")
+  status          AccountStatus @default(PENDING_VERIFICATION)
+  lastSyncAt      DateTime?     @map("last_sync_at")
+  lastSyncError   String?       @map("last_sync_error")
+  isActive        Boolean       @default(true) @map("is_active")
+  metadata        Json?
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  costRecords     CostRecord[]
+  syncJobs        SyncJob[]
+  recommendations Recommendation[]
+  dailySummaries  DailyCostSummary[]
+  anomalies       CostAnomaly[]
+
+  @@index([organizationId])
+  @@index([provider])
+  @@map("cloud_accounts")
+}
+
+// ─── Cost Data ────────────────────────────────────────────────────────────────
+
+model CostRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  cloudAccountId String   @map("cloud_account_id") @db.Uuid
+  date           DateTime @db.Date
+  service        String
+  region         String?
+  resourceId     String?  @map("resource_id")
+  resourceType   String?  @map("resource_type")
+  usageType      String?  @map("usage_type")
+  amount         Decimal  @db.Decimal(14, 6)
+  currency       String   @default("USD")
+  unit           String?
+  usageQuantity  Decimal? @map("usage_quantity") @db.Decimal(14, 6)
+  tags           Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  cloudAccount CloudAccount @relation(fields: [cloudAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([cloudAccountId, date, service, region, resourceId, usageType])
+  @@index([cloudAccountId, date])
+  @@index([date])
+  @@index([service])
+  @@map("cost_records")
+}
+
+model DailyCostSummary {
+  id             String   @id @default(uuid()) @db.Uuid
+  cloudAccountId String   @map("cloud_account_id") @db.Uuid
+  date           DateTime @db.Date
+  totalAmount    Decimal  @map("total_amount") @db.Decimal(14, 6)
+  currency       String   @default("USD")
+  breakdown      Json
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  cloudAccount CloudAccount @relation(fields: [cloudAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([cloudAccountId, date])
+  @@index([cloudAccountId, date])
+  @@map("daily_cost_summaries")
+}
+
+// ─── Sync Jobs ────────────────────────────────────────────────────────────────
+
+model SyncJob {
+  id             String     @id @default(uuid()) @db.Uuid
+  cloudAccountId String     @map("cloud_account_id") @db.Uuid
+  status         SyncStatus @default(PENDING)
+  startDate      DateTime   @map("start_date") @db.Date
+  endDate        DateTime   @map("end_date") @db.Date
+  recordsSynced  Int?       @map("records_synced")
+  errorMessage   String?    @map("error_message")
+  startedAt      DateTime?  @map("started_at")
+  completedAt    DateTime?  @map("completed_at")
+  createdAt      DateTime   @default(now()) @map("created_at")
+
+  cloudAccount CloudAccount @relation(fields: [cloudAccountId], references: [id], onDelete: Cascade)
+
+  @@index([cloudAccountId])
+  @@index([status])
+  @@map("sync_jobs")
+}
+
+// ─── Anomalies ────────────────────────────────────────────────────────────────
+
+model CostAnomaly {
+  id              String          @id @default(uuid()) @db.Uuid
+  cloudAccountId  String          @map("cloud_account_id") @db.Uuid
+  detectedAt      DateTime        @default(now()) @map("detected_at")
+  date            DateTime        @db.Date
+  service         String
+  region          String?
+  expectedAmount  Decimal         @map("expected_amount") @db.Decimal(14, 6)
+  actualAmount    Decimal         @map("actual_amount") @db.Decimal(14, 6)
+  deviation       Decimal         @db.Decimal(8, 4)
+  severity        AnomalySeverity
+  isAcknowledged  Boolean         @default(false) @map("is_acknowledged")
+  acknowledgedBy  String?         @map("acknowledged_by") @db.Uuid
+  acknowledgedAt  DateTime?       @map("acknowledged_at")
+  description     String?
+
+  cloudAccount CloudAccount @relation(fields: [cloudAccountId], references: [id], onDelete: Cascade)
+
+  @@index([cloudAccountId, detectedAt])
+  @@map("cost_anomalies")
+}
+
+// ─── Recommendations ─────────────────────────────────────────────────────────
+
+model Recommendation {
+  id                      String               @id @default(uuid()) @db.Uuid
+  cloudAccountId          String               @map("cloud_account_id") @db.Uuid
+  type                    RecommendationType
+  status                  RecommendationStatus @default(OPEN)
+  title                   String
+  description             String
+  resourceId              String?              @map("resource_id")
+  resourceType            String?              @map("resource_type")
+  region                  String?
+  estimatedMonthlySavings Decimal              @map("estimated_monthly_savings") @db.Decimal(14, 6)
+  currency                String               @default("USD")
+  effort                  String?
+  priority                Int                  @default(0)
+  metadata                Json?
+  detectedAt              DateTime             @default(now()) @map("detected_at")
+  appliedAt               DateTime?            @map("applied_at")
+  dismissedAt             DateTime?            @map("dismissed_at")
+  dismissedBy             String?              @map("dismissed_by") @db.Uuid
+
+  cloudAccount CloudAccount @relation(fields: [cloudAccountId], references: [id], onDelete: Cascade)
+
+  @@index([cloudAccountId, status])
+  @@index([type])
+  @@map("recommendations")
+}
+
+// ─── Budgets & Alerts ────────────────────────────────────────────────────────
+
+model Budget {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @map("organization_id") @db.Uuid
+  name             String
+  amount           Decimal      @db.Decimal(14, 6)
+  currency         String       @default("INR")
+  period           BudgetPeriod
+  startDate        DateTime     @map("start_date") @db.Date
+  endDate          DateTime?    @map("end_date") @db.Date
+  cloudAccountIds  String[]     @map("cloud_account_ids") @db.Uuid
+  services         String[]
+  tags             Json?
+  isActive         Boolean      @default(true) @map("is_active")
+  currentSpend     Decimal      @default(0) @map("current_spend") @db.Decimal(14, 6)
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  alertRules   AlertRule[]
+
+  @@index([organizationId])
+  @@map("budgets")
+}
+
+model AlertRule {
+  id             String             @id @default(uuid()) @db.Uuid
+  budgetId       String             @map("budget_id") @db.Uuid
+  thresholdType  AlertThresholdType @map("threshold_type")
+  thresholdValue Decimal            @map("threshold_value") @db.Decimal(8, 4)
+  notifyEmails   String[]           @map("notify_emails")
+  notifySlack    Boolean            @default(false) @map("notify_slack")
+  slackChannelId String?            @map("slack_channel_id")
+  isActive       Boolean            @default(true) @map("is_active")
+  lastFiredAt    DateTime?          @map("last_fired_at")
+  createdAt      DateTime           @default(now()) @map("created_at")
+
+  budget Budget  @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+  alerts Alert[]
+
+  @@map("alert_rules")
+}
+
+model Alert {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  alertRuleId    String   @map("alert_rule_id") @db.Uuid
+  message        String
+  currentValue   Decimal  @map("current_value") @db.Decimal(14, 6)
+  thresholdValue Decimal  @map("threshold_value") @db.Decimal(14, 6)
+  isRead         Boolean  @default(false) @map("is_read")
+  firedAt        DateTime @default(now()) @map("fired_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  alertRule    AlertRule    @relation(fields: [alertRuleId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, isRead])
+  @@map("alerts")
+}
+
+// ─── Reports ─────────────────────────────────────────────────────────────────
+
+model Report {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  name           String
+  description    String?
+  parameters     Json
+  format         ExportFormat @default(CSV)
+  fileUrl        String?      @map("file_url")
+  fileSize       Int?         @map("file_size")
+  status         SyncStatus   @default(PENDING)
+  generatedAt    DateTime?    @map("generated_at")
+  expiresAt      DateTime?    @map("expires_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  createdBy      String       @map("created_by") @db.Uuid
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("reports")
+}
+
+// ─── Subscriptions (Razorpay) ─────────────────────────────────────────────────
+
+model Subscription {
+  id                     String             @id @default(uuid()) @db.Uuid
+  organizationId         String             @unique @map("organization_id") @db.Uuid
+  razorpayCustomerId     String?            @unique @map("razorpay_customer_id")
+  razorpaySubscriptionId String?            @unique @map("razorpay_subscription_id")
+  razorpayPlanId         String?            @map("razorpay_plan_id")
+  tier                   PlanTier           @default(STARTER)
+  status                 SubscriptionStatus @default(TRIALING)
+  currentPeriodStart     DateTime?          @map("current_period_start")
+  currentPeriodEnd       DateTime?          @map("current_period_end")
+  cancelAtPeriodEnd      Boolean            @default(false) @map("cancel_at_period_end")
+  trialEndsAt            DateTime?          @map("trial_ends_at")
+  seats                  Int                @default(1)
+  cloudAccountLimit      Int                @default(3) @map("cloud_account_limit")
+  createdAt              DateTime           @default(now()) @map("created_at")
+  updatedAt              DateTime           @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+// ─── Audit Log ────────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String?  @map("user_id") @db.Uuid
+  action         String
+  resourceType   String   @map("resource_type")
+  resourceId     String?  @map("resource_id")
+  metadata       Json?
+  ipAddress      String?  @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id])
+
+  @@index([organizationId, createdAt])
+  @@index([userId])
+  @@map("audit_logs")
+}

@@ -1,0 +1,807 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { motion, useInView, useScroll, useTransform, AnimatePresence } from 'framer-motion';
+import {
+  ArrowRight, BarChart3, Cloud, Zap, TrendingDown,
+  Bell, FileText, ChevronDown, Check, Menu, X, ShieldCheck,
+  Lock, Cookie, Key, CheckCircle2,
+} from 'lucide-react';
+import { ScrollStory } from '@/components/ScrollStory';
+
+/* ─── Scroll-triggered helpers ──────────────────────────────────────── */
+function FadeUp({ children, delay = 0, className = '' }: {
+  children: React.ReactNode; delay?: number; className?: string;
+}) {
+  const ref = useRef(null);
+  const inView = useInView(ref, { once: true, margin: '-60px' });
+  return (
+    <motion.div
+      ref={ref}
+      initial={{ opacity: 0, y: 36 }}
+      animate={inView ? { opacity: 1, y: 0 } : {}}
+      transition={{ duration: 0.65, delay, ease: [0.25, 0.46, 0.45, 0.94] }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+function FadeIn({ children, delay = 0, className = '' }: {
+  children: React.ReactNode; delay?: number; className?: string;
+}) {
+  const ref = useRef(null);
+  const inView = useInView(ref, { once: true, margin: '-40px' });
+  return (
+    <motion.div
+      ref={ref}
+      initial={{ opacity: 0 }}
+      animate={inView ? { opacity: 1 } : {}}
+      transition={{ duration: 0.7, delay }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/* ─── Navbar ─────────────────────────────────────────────────────────── */
+function Navbar() {
+  const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  return (
+    <div className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 ${scrolled ? 'px-6 pt-3' : ''}`}>
+      <nav
+        className={`transition-all duration-300 ${
+          scrolled
+            ? 'max-w-5xl mx-auto bg-white/90 backdrop-blur-md shadow-lg border border-stone-200/80 rounded-2xl'
+            : 'bg-transparent'
+        }`}
+      >
+      <div className="max-w-6xl mx-auto px-6 h-16 grid grid-cols-3 items-center">
+        {/* Left — logo */}
+        <Link href="/" className="flex items-center gap-2 justify-self-start">
+          <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center">
+            <Zap className="h-3.5 w-3.5 text-white" />
+          </div>
+          <span className="text-lg font-bold tracking-tight text-stone-900">Flareo</span>
+        </Link>
+
+        {/* Center — nav links (always true-centered) */}
+        <div className="hidden md:flex items-center justify-center gap-8">
+          {[['Features', '#features'], ['Pricing', '#pricing'], ['About', '#about']].map(([label, href]) => (
+            <a key={label} href={href}
+              className="text-sm font-medium text-stone-500 hover:text-stone-900 transition-colors">
+              {label}
+            </a>
+          ))}
+        </div>
+
+        {/* Right — auth buttons */}
+        <div className="hidden md:flex items-center gap-3 justify-self-end">
+          <Link href="/login"
+            className="text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-full transition-all shadow-[0_0_16px_rgba(37,99,235,0.5)] hover:shadow-[0_0_24px_rgba(37,99,235,0.7)]">
+            Sign in
+          </Link>
+          <Link href="/register"
+            className="text-sm font-semibold bg-stone-900 text-white px-5 py-2 rounded-full hover:bg-stone-700 transition-all shadow-[0_0_16px_rgba(0,0,0,0.35)] hover:shadow-[0_0_24px_rgba(0,0,0,0.5)]">
+            Get started
+          </Link>
+        </div>
+
+        <button className="md:hidden p-2 -mr-2 text-stone-600 justify-self-end col-start-3" onClick={() => setMenuOpen(v => !v)}>
+          {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+        </button>
+      </div>
+
+      <AnimatePresence>
+        {menuOpen && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2 }}
+            className="md:hidden bg-white border-t border-stone-100 px-6 pb-5 space-y-1"
+          >
+            {[['Features', '#features'], ['Pricing', '#pricing'], ['About', '#about']].map(([label, href]) => (
+              <a key={label} href={href} onClick={() => setMenuOpen(false)}
+                className="block py-2.5 text-sm font-medium text-stone-700">{label}</a>
+            ))}
+            <div className="pt-3 flex flex-col gap-2">
+              <Link href="/login" onClick={() => setMenuOpen(false)}
+                className="text-sm font-semibold text-white bg-blue-600 px-5 py-2.5 rounded-full text-center shadow-[0_0_16px_rgba(37,99,235,0.5)]">Sign in</Link>
+              <Link href="/register" onClick={() => setMenuOpen(false)}
+                className="text-sm font-semibold bg-stone-900 text-white px-5 py-2.5 rounded-full text-center shadow-[0_0_16px_rgba(0,0,0,0.35)]">
+                Get started
+              </Link>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      </nav>
+    </div>
+  );
+}
+
+/* ─── Hero ───────────────────────────────────────────────────────────── */
+function Hero() {
+  const { scrollY } = useScroll();
+  const heroY = useTransform(scrollY, [0, 600], [0, -60]);
+  const heroOpacity = useTransform(scrollY, [0, 500], [1, 0]);
+
+  return (
+    <section className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-[#FAFAF7] pt-16">
+      {/* Very subtle dot grid */}
+      <div className="absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70 pointer-events-none" />
+      {/* Fade to bg at bottom */}
+      <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#FAFAF7] to-transparent pointer-events-none" />
+
+      <motion.div
+        style={{ y: heroY, opacity: heroOpacity }}
+        className="relative z-10 w-full max-w-4xl mx-auto px-6 text-center"
+      >
+        {/* Headline */}
+        <motion.h1
+          initial={{ opacity: 0, y: 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.75, delay: 0.25, ease: [0.25, 0.46, 0.45, 0.94] }}
+          className="font-serif text-5xl sm:text-6xl md:text-7xl font-bold text-stone-900 leading-[1.08] tracking-tight mb-5"
+        >
+          Stop overpaying<br />
+          <span className="italic text-blue-600">for the cloud.</span>
+        </motion.h1>
+
+        {/* Subtext */}
+        <motion.p
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.65, delay: 0.42 }}
+          className="text-base sm:text-lg text-stone-500 max-w-xl mx-auto leading-relaxed mb-9"
+        >
+          Flareo unifies your AWS, GCP, Azure & DigitalOcean spend into one intelligent platform —
+          with anomaly detection, forecasting, and actionable savings recommendations.
+        </motion.p>
+
+        {/* CTAs */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, delay: 0.55 }}
+          className="flex flex-col sm:flex-row items-center justify-center gap-3"
+        >
+          <Link href="/register"
+            className="group inline-flex items-center gap-2 bg-stone-900 text-white font-semibold text-sm px-7 py-3.5 rounded-full hover:bg-stone-700 transition-colors shadow-lg shadow-stone-900/10 w-full sm:w-auto justify-center">
+            Start for free
+            <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
+          </Link>
+          <Link href="/login"
+            className="inline-flex items-center justify-center gap-2 text-stone-700 font-semibold text-sm px-7 py-3.5 rounded-full border border-stone-200 hover:border-stone-400 bg-white/80 transition-colors w-full sm:w-auto">
+            View demo
+          </Link>
+        </motion.div>
+
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.85 }}
+          className="mt-5 text-xs text-stone-400"
+        >
+          No credit card required · Setup in 5 minutes
+        </motion.p>
+
+        {/* Dashboard mockup */}
+        <motion.div
+          initial={{ opacity: 0, y: 56 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.9, delay: 0.7, ease: [0.25, 0.46, 0.45, 0.94] }}
+          className="mt-14 relative mx-auto max-w-3xl"
+        >
+          <div className="absolute -inset-6 bg-blue-400/10 rounded-3xl blur-3xl" />
+          <div className="relative bg-white rounded-2xl border border-stone-200 shadow-2xl shadow-stone-900/10 overflow-hidden">
+            {/* Window chrome */}
+            <div className="flex items-center gap-1.5 px-4 py-3 bg-stone-50 border-b border-stone-100">
+              <div className="h-2.5 w-2.5 rounded-full bg-red-400" />
+              <div className="h-2.5 w-2.5 rounded-full bg-yellow-400" />
+              <div className="h-2.5 w-2.5 rounded-full bg-green-400" />
+              <div className="ml-4 h-5 bg-stone-200 rounded w-48" />
+            </div>
+            <div className="flex">
+              {/* Sidebar */}
+              <div className="w-40 bg-stone-50 border-r border-stone-100 p-2.5 space-y-1 flex-shrink-0">
+                {['Dashboard', 'Analytics', 'Accounts', 'Budgets', 'Reports'].map((item, i) => (
+                  <div key={item} className={`h-7 rounded-lg flex items-center px-2 ${i === 0 ? 'bg-blue-600' : ''}`}>
+                    <div className={`h-2 rounded ${i === 0 ? 'bg-white/60 w-16' : 'bg-stone-200 w-12'}`} />
+                  </div>
+                ))}
+              </div>
+              {/* Content */}
+              <div className="flex-1 p-4 min-w-0">
+                <div className="grid grid-cols-3 gap-3 mb-4">
+                  {[
+                    { label: 'Total Spend', v: '$24,830', accent: 'border-blue-100 bg-blue-50' },
+                    { label: 'Saved', v: '$4,200', accent: 'border-green-100 bg-green-50' },
+                    { label: 'Anomalies', v: '3', accent: 'border-orange-100 bg-orange-50' },
+                  ].map(c => (
+                    <div key={c.label} className={`${c.accent} border rounded-xl p-3`}>
+                      <div className="h-2 bg-stone-200 rounded w-14 mb-2" />
+                      <div className="text-sm font-bold text-stone-800">{c.v}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="bg-stone-50 rounded-xl p-3 h-24 flex items-end gap-1">
+                  {[35, 58, 42, 75, 52, 88, 68, 82, 56, 72, 91, 70].map((h, i) => (
+                    <div key={i} className="flex-1 bg-blue-500 rounded-t opacity-75" style={{ height: `${h}%` }} />
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      </motion.div>
+
+      {/* Scroll cue */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 1.6 }}
+        className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 text-stone-400 z-10"
+      >
+        <span className="text-[11px] font-medium tracking-wide">Scroll</span>
+        <motion.div animate={{ y: [0, 5, 0] }} transition={{ repeat: Infinity, duration: 1.6 }}>
+          <ChevronDown className="h-4 w-4" />
+        </motion.div>
+      </motion.div>
+    </section>
+  );
+}
+
+/* ─── Providers ──────────────────────────────────────────────────────── */
+function ProvidersStrip() {
+  return (
+    <FadeIn className="relative py-12 border-y border-stone-100 bg-white">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70" />
+      <div className="relative max-w-3xl mx-auto px-6 text-center">
+        <p className="text-[11px] font-semibold text-stone-400 uppercase tracking-widest mb-7">
+          Works with your cloud providers
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-10 md:gap-16">
+
+          {/* Amazon AWS */}
+          <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 transition-colors group">
+            <svg className="h-6 w-6" viewBox="0 0 80 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M22.9 20.6c0 .8.1 1.4.2 1.9.2.4.4.9.8 1.4.1.2.2.4.2.5 0 .2-.1.4-.4.6l-1.4 1c-.2.1-.4.2-.5.2-.2 0-.4-.1-.6-.3-.3-.3-.5-.6-.7-1-.2-.4-.4-.8-.6-1.3-1.5 1.8-3.4 2.7-5.6 2.7-1.6 0-2.9-.5-3.8-1.4-.9-.9-1.4-2.1-1.4-3.6 0-1.6.6-2.9 1.7-3.8 1.1-.9 2.6-1.4 4.5-1.4.6 0 1.3.1 2 .2.7.1 1.4.3 2.2.5v-1.4c0-1.4-.3-2.4-.9-3-.6-.6-1.6-.9-3-.9-.7 0-1.3.1-2 .3-.7.2-1.3.4-2 .7-.3.1-.5.2-.6.2-.2 0-.3-.1-.3-.4v-1.1c0-.3 0-.4.2-.5.2-.1.4-.3.8-.4.7-.3 1.4-.5 2.3-.7.9-.2 1.8-.3 2.8-.3 2.1 0 3.6.5 4.6 1.4 1 .9 1.5 2.4 1.5 4.3v5.6zm-7.7 2.9c.6 0 1.3-.1 2-.4.7-.3 1.3-.7 1.8-1.4.3-.4.5-.8.6-1.3.1-.5.2-1.1.2-1.8v-.9c-.5-.1-1.1-.2-1.7-.3-.6-.1-1.2-.1-1.8-.1-1.2 0-2.1.2-2.7.7-.6.5-.9 1.2-.9 2.1 0 .8.2 1.5.7 1.9.4.4 1 .5 1.8.5zm14.7 2c-.3 0-.5-.1-.6-.2-.1-.1-.3-.4-.4-.7l-4.5-14.9c-.1-.4-.2-.6-.2-.8 0-.3.1-.4.4-.4h1.8c.3 0 .5.1.7.2.1.1.2.4.3.7l3.2 12.7 3-12.7c.1-.4.2-.6.3-.7.1-.1.4-.2.7-.2h1.4c.3 0 .5.1.7.2.1.1.2.4.3.7l3 12.8 3.3-12.8c.1-.4.2-.6.3-.7.1-.1.4-.2.7-.2h1.7c.3 0 .4.1.4.4 0 .1 0 .2-.1.3 0 .1-.1.3-.2.6l-4.6 14.9c-.1.4-.3.6-.4.7-.1.1-.3.2-.6.2h-1.5c-.3 0-.5-.1-.7-.2-.1-.1-.2-.4-.3-.7l-3-12.3-3 12.3c-.1.4-.2.6-.3.7-.1.1-.4.2-.7.2h-1.5zm24.6.5c-.9 0-1.8-.1-2.7-.3-.9-.2-1.5-.4-2-.7-.3-.2-.5-.4-.5-.6v-1.1c0-.3.1-.4.4-.4.1 0 .2 0 .4.1l.6.3c.8.4 1.7.7 2.6.9.9.2 1.8.3 2.8.3 1.4 0 2.5-.3 3.3-.8.8-.5 1.2-1.2 1.2-2.2 0-.6-.2-1.1-.6-1.5-.4-.4-1.2-.8-2.2-1.1l-3.2-1c-1.6-.5-2.8-1.2-3.5-2.2-.7-1-1.1-2.1-1.1-3.3 0-1 .2-1.8.6-2.6.4-.7 1-1.3 1.7-1.8.7-.5 1.5-.8 2.4-1.1.9-.2 1.9-.3 2.9-.3.5 0 1 0 1.6.1.5.1 1 .2 1.5.3.4.1.8.2 1.2.4.4.1.7.3.8.4.2.1.3.2.4.3.1.1.1.3.1.5v1c0 .3-.1.5-.4.5-.1 0-.4-.1-.7-.3-.9-.4-2-.6-3.3-.6-1.3 0-2.2.2-2.9.7-.7.5-1 1.1-1 2 0 .6.2 1.1.7 1.5.4.4 1.3.8 2.5 1.2l3.1 1c1.6.5 2.7 1.2 3.4 2.1.7.9 1 1.9 1 3.1 0 1-.2 1.9-.7 2.7-.4.8-1 1.4-1.8 2-.7.5-1.6.9-2.6 1.2-1.1.2-2.1.4-3.2.4z" fill="currentColor"/>
+              <path d="M68.5 35.5c-7.7 5.7-18.9 8.7-28.5 8.7-13.5 0-25.6-5-34.8-13.3-.7-.6-.1-1.5.8-1 9.9 5.8 22.2 9.2 34.8 9.2 8.5 0 17.9-1.8 26.5-5.4 1.3-.6 2.4.8 1.2 1.8z" fill="#F90" />
+              <path d="M71.6 31.9c-1-.3-6.5-.3-9.9.4-.3.1-.4-.3-.1-.5 2.1-1.4 5.5-2 9.4-1.6.5.1.6.7.6 1.7z" fill="#F90" />
+            </svg>
+            <span className="text-sm font-semibold">Amazon AWS</span>
+          </div>
+
+          {/* Google Cloud */}
+          <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 transition-colors group">
+            <svg className="h-5 w-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12.19 2.38a9.344 9.344 0 0 0-9.234 6.893C.9 9.703-.055 11.865.005 14.29A7.66 7.66 0 0 0 7.625 22h12.481a6.944 6.944 0 0 0 6.946-6.175 7.04 7.04 0 0 0-3.12-6.535c.027-.242.046-.484.046-.73a7.2 7.2 0 0 0-11.788-5.562z" fill="#4285F4"/>
+              <path d="M12.19 2.38c3.98 0 7.2 3.22 7.2 7.2 0 .246-.019.488-.046.73a7.04 7.04 0 0 1 3.12 6.535A6.944 6.944 0 0 1 15.52 23H12v-1h3.52a5.944 5.944 0 0 0 5.95-5.292 6.04 6.04 0 0 0-2.814-5.66l-.43-.263.07-.503c.034-.244.054-.489.054-.732 0-3.425-2.775-6.2-6.2-6.2a6.2 6.2 0 0 0-5.992 4.614l-.179.672-.688-.079a5.34 5.34 0 0 0-.594-.033 5.66 5.66 0 0 0-5.655 5.339A6.66 6.66 0 0 0 7.625 21H12v1H7.625A7.66 7.66 0 0 1 0 14.29C-.055 11.865.9 9.703 2.956 9.273A9.344 9.344 0 0 1 12.19 2.38z" fill="#34A853"/>
+            </svg>
+            <span className="text-sm font-semibold">Google Cloud</span>
+          </div>
+
+          {/* Microsoft Azure */}
+          <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 transition-colors group">
+            <svg className="h-5 w-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path d="M13.05 4.24L6.56 19.05l11.59.01-2.82-3.49a328.54 328.54 0 0 1-3.28-4.11c1.16-.83 4.97-5.55 5.79-6.63L13.05 4.24zm-2.33.21L4.35 7.87 1 18.4l4.8.01c-.02-.57 3.02-7.67 4.92-13.96zM11.72 4.45l.3 1.03-.3-1.03z" fill="#0078D4"/>
+            </svg>
+            <span className="text-sm font-semibold">Microsoft Azure</span>
+          </div>
+
+          {/* DigitalOcean */}
+          <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 transition-colors group">
+            <svg className="h-5 w-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12.04 0C5.408 0 .04 5.367.04 12c0 6.628 5.368 12 11.998 12 6.632 0 12-5.372 12-12 0-6.633-5.368-12-12-12zm0 21.588v-3.744c3.217 0 5.756-3.264 4.484-6.628-.46-1.208-1.44-2.19-2.65-2.65-3.36-1.272-6.626 1.267-6.626 4.483H3.508C3.508 7.38 8.303 2.924 14.004 3.42c4.18.364 7.61 3.796 7.974 7.975.496 5.7-3.96 10.494-9.938 10.194z" fill="#0080FF"/>
+            </svg>
+            <span className="text-sm font-semibold">DigitalOcean</span>
+          </div>
+
+        </div>
+      </div>
+    </FadeIn>
+  );
+}
+
+/* ─── Features ───────────────────────────────────────────────────────── */
+interface Feature {
+  icon: React.ElementType;
+  title: string;
+  description: string;
+  color: string;
+  detail: {
+    problem: string;
+    how: string[];
+    outcome: string;
+  };
+}
+
+const features: Feature[] = [
+  {
+    icon: BarChart3,
+    title: 'Real-time analytics',
+    description: 'Drill into spend by service, region, or tag across all cloud accounts in one view.',
+    color: 'bg-blue-50 text-blue-600',
+    detail: {
+      problem: 'Most teams only see their cloud bill after it arrives — by then the damage is done. Spend is siloed across AWS, GCP, Azure, and DigitalOcean with no unified view.',
+      how: [
+        'Syncs cost data hourly from all connected cloud accounts via native billing APIs',
+        'Break down spend by service, region, resource tag, or custom group',
+        'Compare any two time periods side by side to spot trends instantly',
+        'Pre-aggregated daily summaries mean dashboards load in milliseconds',
+      ],
+      outcome: 'Your team gets a single source of truth for cloud spend — no more spreadsheet reconciliation at month end.',
+    },
+  },
+  {
+    icon: TrendingDown,
+    title: 'AI forecasting',
+    description: 'EWMA-based 30-day projections with confidence intervals — always know what\'s coming.',
+    color: 'bg-violet-50 text-violet-600',
+    detail: {
+      problem: 'Cloud costs are unpredictable. Teams regularly overshoot quarterly budgets because they have no forward visibility — they\'re always looking at last month\'s numbers.',
+      how: [
+        'Exponentially Weighted Moving Average (EWMA) model trained on your last 90 days of spend',
+        'Weights recent data more heavily — picks up seasonal trends and growth curves',
+        'Produces ±1.5σ confidence intervals so you see best and worst case scenarios',
+        'Forecast refreshes every 24 hours as new actuals come in',
+      ],
+      outcome: 'Finance teams get a reliable number to put in the budget. Engineering teams get an early warning before they blow past it.',
+    },
+  },
+  {
+    icon: Bell,
+    title: 'Anomaly detection',
+    description: 'Z-score detection flags cost spikes before they become budget disasters.',
+    color: 'bg-orange-50 text-orange-600',
+    detail: {
+      problem: 'A misconfigured Lambda that runs in a loop. An engineer who forgot to turn off a GPU cluster. A data transfer spike from a misconfigured S3 bucket. These happen silently and only surface on the bill.',
+      how: [
+        'Z-score algorithm computes the statistical deviation of each day\'s spend vs. your rolling baseline',
+        'Anomalies flagged when spend deviates by more than 2σ from the expected range',
+        'Severity levels (low / medium / high / critical) based on deviation magnitude and absolute spend',
+        'Instant email and Slack alerts the moment a spike is detected — not at billing time',
+      ],
+      outcome: 'Catch runaway costs within hours, not weeks. Average time from spike to detection: under 2 hours.',
+    },
+  },
+  {
+    icon: Cloud,
+    title: 'Smart recommendations',
+    description: 'Idle resources, rightsizing, and reserved instance suggestions ranked by savings.',
+    color: 'bg-green-50 text-green-600',
+    detail: {
+      problem: 'On average 32% of cloud spend is wasted on idle, over-provisioned, or on-demand resources that could be reserved. Most teams don\'t have the time to audit this manually.',
+      how: [
+        'Idle resource detection: flags compute instances with < 5% CPU utilization over 7 days',
+        'Rightsizing: compares actual usage vs. provisioned capacity, suggests smaller instance types',
+        'Reserved instance analysis: identifies on-demand workloads running 500+ hours/month — prime candidates for 1-year reservations',
+        'All recommendations ranked by estimated monthly savings so you tackle the biggest wins first',
+      ],
+      outcome: 'Flareo customers find an average of 23% in actionable savings within the first week of connecting their accounts.',
+    },
+  },
+  {
+    icon: FileText,
+    title: 'Budget guardrails',
+    description: 'Set limits per account or service. Get alerted at 80%, 90%, and 100%.',
+    color: 'bg-red-50 text-red-600',
+    detail: {
+      problem: 'Without hard guardrails, cloud budgets are just suggestions. Teams get surprised at month end when a project ran 40% over because nobody was watching.',
+      how: [
+        'Create budgets scoped to a single cloud account, a set of services, or your entire org',
+        'Choose monthly, quarterly, or annual budget periods',
+        'Automatic threshold alerts at 80%, 90%, and 100% of budget — via email and Slack',
+        'Budget utilization is recalculated after every sync so your alert is always current',
+      ],
+      outcome: 'Engineering leads set it and forget it. Finance knows they\'ll hear about it before a budget is blown, not after.',
+    },
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Bank-grade security',
+    description: 'AES-256-GCM authenticated encryption, httpOnly session cookies, and SOC 2-aligned access controls keep your credentials safe.',
+    color: 'bg-emerald-50 text-emerald-600',
+    detail: {
+      problem: 'Your cloud credentials are the keys to your infrastructure. A leaked AWS access key can rack up hundreds of thousands in compute charges in hours. Most SaaS tools store credentials with weak or no encryption.',
+      how: [
+        'AES-256-GCM authenticated encryption — credentials are encrypted at rest with a unique IV per record, and the auth tag prevents tampering',
+        'Session tokens stored exclusively in httpOnly cookies — inaccessible to JavaScript, eliminating XSS-based token theft',
+        'Role-based access control (Admin / Finance / Engineer / Viewer) limits who can see or modify credentials',
+        'Full audit log of every credential access, member change, and billing event',
+        'Account lockout after 10 failed logins with automatic unlock after 15 minutes',
+      ],
+      outcome: 'Your cloud credentials are safer with Flareo than in a .env file on a developer\'s laptop.',
+    },
+  },
+];
+
+function FeatureModal({ feature, onClose }: { feature: Feature; onClose: () => void }) {
+  // Close on Escape key
+  React.useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [onClose]);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18 }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      {/* Backdrop */}
+      <div className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm" />
+
+      {/* Panel */}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 12 }}
+        transition={{ duration: 0.22, ease: [0.25, 0.46, 0.45, 0.94] }}
+        className="relative bg-white rounded-2xl shadow-2xl shadow-stone-900/20 w-full max-w-lg max-h-[85vh] overflow-y-auto"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between p-6 pb-0">
+          <div className="flex items-center gap-3">
+            <div className={`inline-flex p-2.5 rounded-xl ${feature.color}`}>
+              <feature.icon className="h-5 w-5" />
+            </div>
+            <h3 className="font-semibold text-stone-900 text-lg">{feature.title}</h3>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-600 hover:bg-stone-100 transition-colors"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-5">
+          {/* Problem */}
+          <div>
+            <p className="text-[11px] font-semibold text-stone-400 uppercase tracking-widest mb-2">The problem</p>
+            <p className="text-stone-600 text-sm leading-relaxed">{feature.detail.problem}</p>
+          </div>
+
+          {/* How it works */}
+          <div>
+            <p className="text-[11px] font-semibold text-stone-400 uppercase tracking-widest mb-3">How Flareo solves it</p>
+            <ul className="space-y-2.5">
+              {feature.detail.how.map((point, i) => (
+                <li key={i} className="flex items-start gap-2.5">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-500 mt-0.5 shrink-0" />
+                  <span className="text-stone-600 text-sm leading-relaxed">{point}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Outcome */}
+          <div className="bg-stone-50 rounded-xl px-4 py-3.5 border border-stone-100">
+            <p className="text-[11px] font-semibold text-stone-400 uppercase tracking-widest mb-1.5">The outcome</p>
+            <p className="text-stone-700 text-sm leading-relaxed font-medium">{feature.detail.outcome}</p>
+          </div>
+
+          <Link
+            href="/register"
+            className="flex items-center justify-center gap-2 w-full bg-stone-900 text-white text-sm font-semibold py-3 rounded-xl hover:bg-stone-700 transition-colors"
+          >
+            Get started free <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function Features() {
+  const [activeFeature, setActiveFeature] = useState<Feature | null>(null);
+
+  return (
+    <section id="features" className="relative py-28 bg-[#FAFAF7]">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70" />
+      <div className="relative max-w-6xl mx-auto px-6">
+        <FadeUp className="text-center mb-16 max-w-2xl mx-auto">
+          <p className="text-[11px] font-semibold text-blue-600 uppercase tracking-widest mb-3">Features</p>
+          <h2 className="font-serif text-4xl md:text-5xl font-bold text-stone-900 leading-tight">
+            Everything you need to control<br />
+            <span className="italic">cloud costs at scale.</span>
+          </h2>
+        </FadeUp>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {features.map((f, i) => (
+            <FadeUp key={f.title} delay={i * 0.07}>
+              <div className="group bg-white rounded-2xl p-7 border border-stone-100 hover:border-stone-200 hover:shadow-lg hover:shadow-stone-900/5 transition-all duration-300 h-full flex flex-col">
+                <div className={`inline-flex p-2.5 rounded-xl ${f.color} mb-5 self-start`}>
+                  <f.icon className="h-5 w-5" />
+                </div>
+                <h3 className="font-semibold text-stone-900 text-[15px] mb-2">{f.title}</h3>
+                <p className="text-stone-500 text-sm leading-relaxed flex-1">{f.description}</p>
+                <button
+                  onClick={() => setActiveFeature(f)}
+                  className="mt-5 flex items-center gap-1 text-sm font-semibold text-stone-900 opacity-0 group-hover:opacity-100 transition-opacity"
+                >
+                  Learn more <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </FadeUp>
+          ))}
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {activeFeature && (
+          <FeatureModal feature={activeFeature} onClose={() => setActiveFeature(null)} />
+        )}
+      </AnimatePresence>
+    </section>
+  );
+}
+
+/* ─── Stats ──────────────────────────────────────────────────────────── */
+const stats = [
+  { value: '5 min', label: 'Avg. time to first insight', sub: 'From sign-up to live data' },
+  { value: '23%', label: 'Average cost reduction', sub: 'Across all connected accounts' },
+  { value: '4 clouds', label: 'Supported providers', sub: 'AWS · GCP · Azure · DO' },
+  { value: 'SOC 2', label: 'Security standard', sub: 'AES-256-GCM · httpOnly · Zero-trust' },
+];
+
+function Stats() {
+  return (
+    <section className="py-20 bg-stone-900">
+      <div className="max-w-5xl mx-auto px-6">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-10 divide-x divide-stone-800">
+          {stats.map((stat, i) => (
+            <FadeUp key={stat.label} delay={i * 0.08} className="text-center px-6 first:pl-0 last:pr-0">
+              <div className="font-serif text-4xl md:text-5xl font-bold text-white mb-2">{stat.value}</div>
+              <div className="text-stone-300 text-sm font-medium mb-1">{stat.label}</div>
+              <div className="text-stone-500 text-xs">{stat.sub}</div>
+            </FadeUp>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ─── Pricing ────────────────────────────────────────────────────────── */
+const plans = [
+  {
+    name: 'Starter',
+    price: '₹8,299',
+    usd: '~$99/mo',
+    description: 'Perfect for small teams getting started with cost visibility.',
+    features: ['3 cloud accounts', '5 team seats', 'Anomaly detection', 'Budget alerts', 'CSV exports', '30-day history'],
+    cta: 'Start free trial',
+    highlighted: false,
+  },
+  {
+    name: 'Professional',
+    price: '₹24,999',
+    usd: '~$299/mo',
+    description: 'For growing teams that need automation and deeper analytics.',
+    features: ['10 cloud accounts', '20 seats', 'Everything in Starter', 'AI forecasting', 'PDF reports', '12-month history', 'Slack alerts'],
+    cta: 'Start free trial',
+    highlighted: true,
+  },
+  {
+    name: 'Enterprise',
+    price: '₹83,299',
+    usd: '~$999/mo',
+    description: 'For large orgs with complex multi-cloud environments.',
+    features: ['Unlimited accounts', 'Unlimited seats', 'Everything in Pro', 'Custom integrations', 'SSO & SAML', 'Dedicated CSM'],
+    cta: 'Contact sales',
+    highlighted: false,
+  },
+];
+
+function Pricing() {
+  return (
+    <section id="pricing" className="relative py-28 bg-[#FAFAF7]">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70" />
+      <div className="relative max-w-6xl mx-auto px-6">
+        <FadeUp className="text-center mb-14 max-w-lg mx-auto">
+          <p className="text-[11px] font-semibold text-blue-600 uppercase tracking-widest mb-3">Pricing</p>
+          <h2 className="font-serif text-4xl md:text-5xl font-bold text-stone-900 leading-tight">
+            Simple, <span className="italic">transparent</span> pricing.
+          </h2>
+          <p className="mt-4 text-stone-500 text-sm">
+            Start free. No credit card required.
+          </p>
+        </FadeUp>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+          {plans.map((plan, i) => (
+            <FadeUp key={plan.name} delay={i * 0.1}>
+              <div className={`relative rounded-2xl p-8 h-full flex flex-col ${
+                plan.highlighted
+                  ? 'bg-stone-900 text-white ring-2 ring-stone-900 shadow-2xl shadow-stone-900/25'
+                  : 'bg-white border border-stone-200'
+              }`}>
+                {plan.highlighted && (
+                  <div className="absolute -top-3.5 inset-x-0 flex justify-center">
+                    <span className="bg-blue-600 text-white text-[11px] font-bold px-4 py-1 rounded-full">Most popular</span>
+                  </div>
+                )}
+
+                <div className="mb-6">
+                  <p className={`text-xs font-semibold uppercase tracking-widest mb-1 ${plan.highlighted ? 'text-blue-400' : 'text-blue-600'}`}>
+                    {plan.name}
+                  </p>
+                  <div className="flex items-baseline gap-1.5 mb-2">
+                    <span className={`font-serif text-4xl font-bold ${plan.highlighted ? 'text-white' : 'text-stone-900'}`}>
+                      {plan.price}
+                    </span>
+                  </div>
+                  <p className={`text-xs mb-3 ${plan.highlighted ? 'text-stone-400' : 'text-stone-400'}`}>{plan.usd}</p>
+                  <p className={`text-sm leading-relaxed ${plan.highlighted ? 'text-stone-400' : 'text-stone-500'}`}>
+                    {plan.description}
+                  </p>
+                </div>
+
+                <ul className="space-y-2.5 flex-1 mb-7">
+                  {plan.features.map(f => (
+                    <li key={f} className="flex items-center gap-2.5">
+                      <Check className={`h-4 w-4 flex-shrink-0 ${plan.highlighted ? 'text-blue-400' : 'text-blue-600'}`} />
+                      <span className={`text-sm ${plan.highlighted ? 'text-stone-300' : 'text-stone-600'}`}>{f}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <Link href="/register"
+                  className={`block text-center text-sm font-semibold py-3 rounded-full transition-colors ${
+                    plan.highlighted
+                      ? 'bg-blue-600 text-white hover:bg-blue-500'
+                      : 'bg-stone-900 text-white hover:bg-stone-700'
+                  }`}>
+                  {plan.cta}
+                </Link>
+              </div>
+            </FadeUp>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ─── About ──────────────────────────────────────────────────────────── */
+function About() {
+  const pillars = [
+    { title: 'Built for engineers', body: 'We know you have better things to do than stare at billing dashboards. Flareo surfaces what matters — anomalies, savings, forecasts — so you can get back to building.' },
+    { title: 'Privacy first', body: 'Credentials are encrypted with AES-256-GCM authenticated encryption. Session tokens live exclusively in httpOnly cookies — never in JavaScript. Strong password policy and session management are enforced for every account.' },
+    { title: 'No vendor lock-in', body: 'Works across AWS, GCP, Azure, and DigitalOcean simultaneously. Export everything as CSV or PDF any time — your data is always yours.' },
+  ];
+
+  return (
+    <section id="about" className="relative py-28 bg-white border-t border-stone-100">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70" />
+      <div className="relative max-w-6xl mx-auto px-6">
+        <FadeUp className="text-center mb-16 max-w-2xl mx-auto">
+          <p className="text-[11px] font-semibold text-blue-600 uppercase tracking-widest mb-3">About</p>
+          <h2 className="font-serif text-4xl md:text-5xl font-bold text-stone-900 leading-tight">
+            Why we built <span className="italic">Flareo.</span>
+          </h2>
+          <p className="mt-5 text-stone-500 text-base leading-relaxed">
+            Cloud bills are opaque, unpredictable, and painful. We built Flareo
+            because every team deserves clear visibility into where their money goes —
+            and a straight path to spending less of it.
+          </p>
+        </FadeUp>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          {pillars.map((p, i) => (
+            <FadeUp key={p.title} delay={i * 0.1}>
+              <div className="flex flex-col gap-3">
+                <div className="h-px w-10 bg-blue-600" />
+                <h3 className="font-semibold text-stone-900 text-lg">{p.title}</h3>
+                <p className="text-stone-500 text-sm leading-relaxed">{p.body}</p>
+              </div>
+            </FadeUp>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ─── Final CTA ──────────────────────────────────────────────────────── */
+function FinalCTA() {
+  return (
+    <section className="relative py-28 bg-white">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70" />
+      <div className="relative max-w-2xl mx-auto px-6 text-center">
+        <FadeUp>
+          <h2 className="font-serif text-5xl md:text-6xl font-bold text-stone-900 leading-[1.1] mb-5">
+            Ready to cut your<br />
+            <span className="italic text-blue-600">cloud bill?</span>
+          </h2>
+          <p className="text-stone-500 text-base mb-9">
+            Join teams already saving thousands every month with Flareo.
+          </p>
+          <Link href="/register"
+            className="group inline-flex items-center gap-2 bg-stone-900 text-white font-semibold text-sm px-8 py-4 rounded-full hover:bg-stone-700 transition-colors shadow-xl shadow-stone-900/15">
+            Get started for free
+            <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
+          </Link>
+          <p className="mt-4 text-xs text-stone-400">No credit card · 14-day free trial · Cancel anytime</p>
+          <div className="mt-6 flex items-center justify-center gap-6 flex-wrap">
+            {[
+              { Icon: Lock, label: 'AES-256-GCM encrypted' },
+              { Icon: Cookie, label: 'httpOnly session cookies' },
+              { Icon: ShieldCheck, label: 'SOC 2 aligned' },
+              { Icon: Key, label: 'Strong password policy' },
+            ].map(b => (
+              <span key={b.label} className="flex items-center gap-1.5 text-[11px] text-stone-500">
+                <b.Icon className="h-3 w-3 text-stone-400" strokeWidth={2} />
+                {b.label}
+              </span>
+            ))}
+          </div>
+        </FadeUp>
+      </div>
+    </section>
+  );
+}
+
+/* ─── Footer ─────────────────────────────────────────────────────────── */
+function Footer() {
+  return (
+    <footer className="bg-stone-900 py-10">
+      <div className="max-w-6xl mx-auto px-6 grid grid-cols-3 items-center gap-5">
+        {/* Left — logo */}
+        <div className="flex items-center gap-2">
+          <div className="h-6 w-6 rounded-md bg-blue-600 flex items-center justify-center">
+            <Zap className="h-3 w-3 text-white" />
+          </div>
+          <span className="text-white font-bold text-sm">Flareo</span>
+        </div>
+        {/* Center — links (always true-centered) */}
+        <div className="flex items-center justify-center gap-6">
+          {[['Privacy', '/privacy'], ['Terms', '/terms'], ['Contact', '/contact']].map(([l, href]) => (
+            <Link key={l} href={href} className="text-stone-400 hover:text-white text-sm transition-colors">{l}</Link>
+          ))}
+        </div>
+        {/* Right — copyright */}
+        <p className="text-stone-500 text-xs text-right">© 2026 Flareo. All rights reserved.</p>
+      </div>
+    </footer>
+  );
+}
+
+/* ─── Page ───────────────────────────────────────────────────────────── */
+export default function LandingPage() {
+  return (
+    <>
+      <Navbar />
+      <Hero />
+      <ProvidersStrip />
+      <Features />
+      <ScrollStory />
+      <Stats />
+      <Pricing />
+      <About />
+      <FinalCTA />
+      <Footer />
+    </>
+  );
+}

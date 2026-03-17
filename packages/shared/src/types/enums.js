@@ -1,0 +1,88 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.AnomalySeverity = exports.ExportFormat = exports.PlanTier = exports.SubscriptionStatus = exports.AlertThresholdType = exports.BudgetPeriod = exports.RecommendationStatus = exports.RecommendationType = exports.SyncStatus = exports.AccountStatus = exports.CloudProvider = exports.Role = void 0;
+var Role;
+(function (Role) {
+    Role["ADMIN"] = "ADMIN";
+    Role["FINANCE"] = "FINANCE";
+    Role["ENGINEER"] = "ENGINEER";
+    Role["VIEWER"] = "VIEWER";
+})(Role || (exports.Role = Role = {}));
+var CloudProvider;
+(function (CloudProvider) {
+    CloudProvider["AWS"] = "AWS";
+    CloudProvider["GCP"] = "GCP";
+    CloudProvider["AZURE"] = "AZURE";
+    CloudProvider["DIGITALOCEAN"] = "DIGITALOCEAN";
+})(CloudProvider || (exports.CloudProvider = CloudProvider = {}));
+var AccountStatus;
+(function (AccountStatus) {
+    AccountStatus["ACTIVE"] = "ACTIVE";
+    AccountStatus["INACTIVE"] = "INACTIVE";
+    AccountStatus["ERROR"] = "ERROR";
+    AccountStatus["PENDING_VERIFICATION"] = "PENDING_VERIFICATION";
+})(AccountStatus || (exports.AccountStatus = AccountStatus = {}));
+var SyncStatus;
+(function (SyncStatus) {
+    SyncStatus["PENDING"] = "PENDING";
+    SyncStatus["RUNNING"] = "RUNNING";
+    SyncStatus["SUCCESS"] = "SUCCESS";
+    SyncStatus["FAILED"] = "FAILED";
+})(SyncStatus || (exports.SyncStatus = SyncStatus = {}));
+var RecommendationType;
+(function (RecommendationType) {
+    RecommendationType["IDLE_RESOURCE"] = "IDLE_RESOURCE";
+    RecommendationType["RIGHTSIZING"] = "RIGHTSIZING";
+    RecommendationType["RESERVED_INSTANCE"] = "RESERVED_INSTANCE";
+    RecommendationType["SPOT_INSTANCE"] = "SPOT_INSTANCE";
+    RecommendationType["STORAGE_OPTIMIZATION"] = "STORAGE_OPTIMIZATION";
+    RecommendationType["NETWORK_OPTIMIZATION"] = "NETWORK_OPTIMIZATION";
+})(RecommendationType || (exports.RecommendationType = RecommendationType = {}));
+var RecommendationStatus;
+(function (RecommendationStatus) {
+    RecommendationStatus["OPEN"] = "OPEN";
+    RecommendationStatus["IN_PROGRESS"] = "IN_PROGRESS";
+    RecommendationStatus["APPLIED"] = "APPLIED";
+    RecommendationStatus["DISMISSED"] = "DISMISSED";
+})(RecommendationStatus || (exports.RecommendationStatus = RecommendationStatus = {}));
+var BudgetPeriod;
+(function (BudgetPeriod) {
+    BudgetPeriod["DAILY"] = "DAILY";
+    BudgetPeriod["WEEKLY"] = "WEEKLY";
+    BudgetPeriod["MONTHLY"] = "MONTHLY";
+    BudgetPeriod["QUARTERLY"] = "QUARTERLY";
+    BudgetPeriod["ANNUAL"] = "ANNUAL";
+})(BudgetPeriod || (exports.BudgetPeriod = BudgetPeriod = {}));
+var AlertThresholdType;
+(function (AlertThresholdType) {
+    AlertThresholdType["PERCENTAGE"] = "PERCENTAGE";
+    AlertThresholdType["ABSOLUTE"] = "ABSOLUTE";
+})(AlertThresholdType || (exports.AlertThresholdType = AlertThresholdType = {}));
+var SubscriptionStatus;
+(function (SubscriptionStatus) {
+    SubscriptionStatus["TRIALING"] = "TRIALING";
+    SubscriptionStatus["ACTIVE"] = "ACTIVE";
+    SubscriptionStatus["PAST_DUE"] = "PAST_DUE";
+    SubscriptionStatus["CANCELED"] = "CANCELED";
+    SubscriptionStatus["UNPAID"] = "UNPAID";
+})(SubscriptionStatus || (exports.SubscriptionStatus = SubscriptionStatus = {}));
+var PlanTier;
+(function (PlanTier) {
+    PlanTier["STARTER"] = "STARTER";
+    PlanTier["PROFESSIONAL"] = "PROFESSIONAL";
+    PlanTier["ENTERPRISE"] = "ENTERPRISE";
+})(PlanTier || (exports.PlanTier = PlanTier = {}));
+var ExportFormat;
+(function (ExportFormat) {
+    ExportFormat["CSV"] = "CSV";
+    ExportFormat["PDF"] = "PDF";
+    ExportFormat["XLSX"] = "XLSX";
+})(ExportFormat || (exports.ExportFormat = ExportFormat = {}));
+var AnomalySeverity;
+(function (AnomalySeverity) {
+    AnomalySeverity["LOW"] = "LOW";
+    AnomalySeverity["MEDIUM"] = "MEDIUM";
+    AnomalySeverity["HIGH"] = "HIGH";
+    AnomalySeverity["CRITICAL"] = "CRITICAL";
+})(AnomalySeverity || (exports.AnomalySeverity = AnomalySeverity = {}));
+//# sourceMappingURL=enums.js.map

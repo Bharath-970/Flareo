@@ -1,0 +1,247 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bull';
+import { Queue } from 'bull';
+import { PrismaService } from '../../prisma/prisma.service';
+import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
+// CloudAccount type will be fully available after `prisma generate`
+type CloudAccount = { id: string; provider: string; encryptedCreds: string; credIv: string; organizationId: string };
+import { SyncStatus } from '@flareo/shared';
+import { CostDataPoint } from '../cloud-accounts/interfaces/cloud-provider.interface';
+import { CloudProvider } from '@flareo/shared';
+import { subDays, startOfDay, endOfDay } from 'date-fns';
+import Decimal from 'decimal.js';
+
+export const COST_SYNC_QUEUE = 'cost-sync';
+
+export interface SyncJobData {
+  cloudAccountId: string;
+  organizationId: string;
+  provider: CloudProvider;
+  startDate: string; // ISO string
+  endDate: string;
+}
+
+@Injectable()
+export class CostSyncService {
+  private readonly logger = new Logger(CostSyncService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cloudAccountsService: CloudAccountsService,
+    @InjectQueue(COST_SYNC_QUEUE) private readonly syncQueue: Queue<SyncJobData>,
+  ) {}
+
+  async enqueueAllActiveAccounts(daysDelta = 2): Promise<void> {
+    const accounts = await this.prisma.cloudAccount.findMany({
+      where: { isActive: true, status: 'ACTIVE' },
+      select: { id: true, organizationId: true, provider: true },
+    });
+
+    const startDate = startOfDay(subDays(new Date(), daysDelta));
+    const endDate = endOfDay(new Date());
+
+    let enqueued = 0;
+    for (const account of accounts) {
+      await this.syncQueue.add(
+        {
+          cloudAccountId: account.id,
+          organizationId: account.organizationId,
+          provider: account.provider as CloudProvider,
+          startDate: startDate.toISOString(),
+          endDate: endDate.toISOString(),
+        },
+        {
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 10000 },
+          removeOnComplete: 100,
+          removeOnFail: 50,
+        },
+      );
+      enqueued++;
+    }
+
+    this.logger.log(
+      `Enqueued ${enqueued} sync jobs (delta: ${daysDelta} days)`,
+    );
+  }
+
+  async syncAccount(
+    account: Pick<CloudAccount, 'id' | 'organizationId' | 'provider'>,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<{ recordsSynced: number }> {
+    const syncJob = await this.prisma.syncJob.create({
+      data: {
+        cloudAccountId: account.id,
+        status: SyncStatus.RUNNING,
+        startDate,
+        endDate,
+        startedAt: new Date(),
+      },
+    });
+
+    try {
+      // Get decrypted credentials
+      const credentials = await this.cloudAccountsService.getDecryptedCredentials(
+        account.id,
+        account.organizationId,
+      );
+
+      // Fetch cost data from provider
+      const provider = this.cloudAccountsService.getProvider(
+        account.provider as CloudProvider,
+      );
+      const costData = await provider.getCostData(credentials, startDate, endDate);
+
+      // Upsert cost records
+      const recordsSynced = await this.upsertCostRecords(account.id, costData);
+
+      // Rebuild daily summaries for the date range
+      await this.rebuildDailySummaries(account.id, startDate, endDate);
+
+      // Update sync job and account status
+      await this.prisma.$transaction([
+        this.prisma.syncJob.update({
+          where: { id: syncJob.id },
+          data: {
+            status: SyncStatus.SUCCESS,
+            recordsSynced,
+            completedAt: new Date(),
+          },
+        }),
+        this.prisma.cloudAccount.update({
+          where: { id: account.id },
+          data: {
+            lastSyncAt: new Date(),
+            lastSyncError: null,
+            status: 'ACTIVE',
+          },
+        }),
+      ]);
+
+      return { recordsSynced };
+    } catch (err) {
+      const errorMessage = (err as Error).message;
+
+      await this.prisma.$transaction([
+        this.prisma.syncJob.update({
+          where: { id: syncJob.id },
+          data: {
+            status: SyncStatus.FAILED,
+            errorMessage,
+            completedAt: new Date(),
+          },
+        }),
+        this.prisma.cloudAccount.update({
+          where: { id: account.id },
+          data: { lastSyncError: errorMessage, status: 'ERROR' },
+        }),
+      ]);
+
+      throw err;
+    }
+  }
+
+  private async upsertCostRecords(
+    cloudAccountId: string,
+    costData: CostDataPoint[],
+  ): Promise<number> {
+    let synced = 0;
+
+    // Batch upserts in chunks of 100
+    const chunkSize = 100;
+    for (let i = 0; i < costData.length; i += chunkSize) {
+      const chunk = costData.slice(i, i + chunkSize);
+
+      await Promise.all(
+        chunk.map((point) =>
+          this.prisma.costRecord.upsert({
+            where: {
+              cloudAccountId_date_service_region_resourceId_usageType: {
+                cloudAccountId,
+                date: point.date,
+                service: point.service,
+                region: point.region ?? '',
+                resourceId: point.resourceId ?? '',
+                usageType: point.usageType ?? '',
+              },
+            },
+            update: {
+              amount: new Decimal(point.amount),
+              currency: point.currency,
+              usageQuantity: point.usageQuantity
+                ? new Decimal(point.usageQuantity)
+                : undefined,
+              tags: point.tags ?? undefined,
+            },
+            create: {
+              cloudAccountId,
+              date: point.date,
+              service: point.service,
+              region: point.region,
+              resourceId: point.resourceId,
+              usageType: point.usageType,
+              amount: new Decimal(point.amount),
+              currency: point.currency,
+              usageQuantity: point.usageQuantity
+                ? new Decimal(point.usageQuantity)
+                : undefined,
+              tags: point.tags ?? undefined,
+            },
+          }),
+        ),
+      );
+
+      synced += chunk.length;
+    }
+
+    return synced;
+  }
+
+  private async rebuildDailySummaries(
+    cloudAccountId: string,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<void> {
+    // Aggregate cost records by date
+    const summaries = await this.prisma.costRecord.groupBy({
+      by: ['date'],
+      where: {
+        cloudAccountId,
+        date: { gte: startDate, lte: endDate },
+      },
+      _sum: { amount: true },
+    });
+
+    for (const summary of summaries) {
+      // Get breakdown by service for this date
+      const breakdown = await this.prisma.costRecord.groupBy({
+        by: ['service'],
+        where: { cloudAccountId, date: summary.date },
+        _sum: { amount: true },
+      });
+
+      const breakdownMap: Record<string, number> = {};
+      for (const item of breakdown) {
+        breakdownMap[item.service] = parseFloat(
+          (item._sum.amount ?? new Decimal(0)).toString(),
+        );
+      }
+
+      await this.prisma.dailyCostSummary.upsert({
+        where: { cloudAccountId_date: { cloudAccountId, date: summary.date } },
+        update: {
+          totalAmount: summary._sum.amount ?? new Decimal(0),
+          breakdown: breakdownMap,
+          updatedAt: new Date(),
+        },
+        create: {
+          cloudAccountId,
+          date: summary.date,
+          totalAmount: summary._sum.amount ?? new Decimal(0),
+          breakdown: breakdownMap,
+        },
+      });
+    }
+  }
+}

@@ -1,0 +1,52 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { ReportsService, ReportParameters } from './reports.service';
+import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
+import { IsEnum, IsNotEmpty, IsObject, IsOptional, IsString } from 'class-validator';
+import { ExportFormat } from '@flareo/shared';
+
+class CreateReportDto {
+  @IsString()
+  @IsNotEmpty()
+  name!: string;
+
+  @IsObject()
+  parameters!: ReportParameters;
+
+  @IsOptional()
+  @IsEnum(ExportFormat)
+  format?: ExportFormat;
+}
+
+@Controller('reports')
+export class ReportsController {
+  constructor(private readonly reportsService: ReportsService) {}
+
+  @Post()
+  async create(@Body() dto: CreateReportDto, @CurrentUser() user: JwtUser) {
+    const report = await this.reportsService.createReport(
+      user.organizationId,
+      user.sub,
+      dto.name,
+      dto.parameters,
+      dto.format,
+    );
+
+    // Trigger generation asynchronously
+    void this.reportsService.generateReport(report.id);
+
+    return report;
+  }
+
+  @Get()
+  async findAll(@CurrentUser() user: JwtUser) {
+    return this.reportsService.findAll(user.organizationId);
+  }
+
+  @Get(':id')
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtUser,
+  ) {
+    return this.reportsService.findOne(id, user.organizationId);
+  }
+}
