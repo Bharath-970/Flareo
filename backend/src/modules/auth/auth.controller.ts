@@ -139,6 +139,7 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { ttl: 60000, limit: 30 } })
   async me(@CurrentUser() user: JwtUser) {
     const profile = await this.prisma.user.findUnique({
       where: { id: user.sub },

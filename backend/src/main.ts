@@ -25,12 +25,14 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { SanitizationPipe } from './common/pipes/sanitization.pipe';
 
 async function bootstrap(): Promise<void> {
+  const IS_PROD = process.env['NODE_ENV'] === 'production';
+
   const app = await NestFactory.create(AppModule, {
-    logger: ['error', 'warn', 'log', 'debug'],
+    logger: IS_PROD ? ['error', 'warn'] : ['error', 'warn', 'log', 'debug'],
     bufferLogs: true,
   });
 
-  const isDev = process.env['NODE_ENV'] !== 'production';
+  const isDev = !IS_PROD;
 
   // ─── Security Headers ───────────────────────────────────────────────────────
   app.use(
@@ -55,11 +57,14 @@ async function bootstrap(): Promise<void> {
   );
 
   // ─── CORS ───────────────────────────────────────────────────────────────────
+  const allowedOrigins = process.env['ALLOWED_ORIGINS']
+    ? process.env['ALLOWED_ORIGINS'].split(',').map((o) => o.trim())
+    : isDev
+      ? ['http://localhost:3001', 'http://localhost:3000']
+      : [];
+
   app.enableCors({
-    origin: [
-      process.env['FRONTEND_URL'] ?? 'http://localhost:3001',
-      ...(isDev ? ['http://localhost:3001', 'http://localhost:3000'] : []),
-    ],
+    origin: allowedOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID'],
