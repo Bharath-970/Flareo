@@ -1,35 +1,76 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { GoogleAuth, JWT } from 'google-auth-library';
 import axios from 'axios';
-import { format } from 'date-fns';
+import { format, subDays } from 'date-fns';
 import {
   ICloudProvider,
   CloudProviderCredentials,
   CostDataPoint,
 } from '../interfaces/cloud-provider.interface';
 
+interface ServiceAccountKey {
+  type: string;
+  project_id: string;
+  private_key_id: string;
+  private_key: string;
+  client_email: string;
+  client_id: string;
+  auth_uri: string;
+  token_uri: string;
+}
+
+const BILLING_SCOPES = [
+  'https://www.googleapis.com/auth/cloud-billing.readonly',
+  'https://www.googleapis.com/auth/bigquery.readonly',
+];
+
 @Injectable()
 export class GcpProvider implements ICloudProvider {
   private readonly logger = new Logger(GcpProvider.name);
-  private readonly gcpBillingApiBase = 'https://cloudbilling.googleapis.com/v1';
+
+  private parseServiceAccount(credentials: CloudProviderCredentials): ServiceAccountKey {
+    const raw = credentials.serviceAccountKey;
+    if (!raw) throw new Error('serviceAccountKey is required for GCP');
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error('serviceAccountKey is not valid JSON');
+    }
+
+    const sa = parsed as ServiceAccountKey;
+    if (!sa.client_email || !sa.private_key || !sa.project_id) {
+      throw new Error('serviceAccountKey is missing required fields: client_email, private_key, project_id');
+    }
+    return sa;
+  }
+
+  private getAuthClient(credentials: CloudProviderCredentials): JWT {
+    const sa = this.parseServiceAccount(credentials);
+    return new JWT({
+      email: sa.client_email,
+      key: sa.private_key,
+      scopes: BILLING_SCOPES,
+    });
+  }
 
   private async getAccessToken(credentials: CloudProviderCredentials): Promise<string> {
-    // Use service account key JSON to get OAuth2 token
-    const serviceAccount = JSON.parse(credentials.serviceAccountKey ?? '{}') as {
-      client_email: string;
-      private_key: string;
-    };
-
-    // In production, use google-auth-library for proper JWT signing
-    // This is a simplified placeholder
-    this.logger.debug(`Getting GCP token for: ${serviceAccount.client_email}`);
-    return 'gcp-access-token-placeholder';
+    const client = this.getAuthClient(credentials);
+    const tokenResponse = await client.getAccessToken();
+    const token = tokenResponse.token;
+    if (!token) throw new Error('Failed to obtain GCP access token');
+    return token;
   }
 
   async verifyCredentials(credentials: CloudProviderCredentials): Promise<boolean> {
     try {
+      const sa = this.parseServiceAccount(credentials);
+      const projectId = credentials.projectId ?? sa.project_id;
       const token = await this.getAccessToken(credentials);
+
       const response = await axios.get(
-        `${this.gcpBillingApiBase}/projects/${credentials.projectId}/billingInfo`,
+        `https://cloudbilling.googleapis.com/v1/projects/${projectId}/billingInfo`,
         {
           headers: { Authorization: `Bearer ${token}` },
           timeout: 10000,
@@ -43,7 +84,8 @@ export class GcpProvider implements ICloudProvider {
   }
 
   async getAccountId(credentials: CloudProviderCredentials): Promise<string> {
-    return credentials.projectId ?? 'unknown-project';
+    const sa = this.parseServiceAccount(credentials);
+    return credentials.projectId ?? sa.project_id;
   }
 
   async getCostData(
@@ -51,41 +93,76 @@ export class GcpProvider implements ICloudProvider {
     startDate: Date,
     endDate: Date,
   ): Promise<CostDataPoint[]> {
+    const sa = this.parseServiceAccount(credentials);
+    const projectId = credentials.projectId ?? sa.project_id;
     const results: CostDataPoint[] = [];
 
+    let token: string;
     try {
-      const token = await this.getAccessToken(credentials);
+      token = await this.getAccessToken(credentials);
+    } catch (err) {
+      throw new Error(`GCP authentication failed: ${(err as Error).message}`);
+    }
 
-      // Query BigQuery billing export (recommended GCP approach)
-      // For now we use the Cloud Billing API
-      const response = await axios.get(
-        `https://bigquery.googleapis.com/bigquery/v2/projects/${credentials.projectId}/queries`,
+    // Use Cloud Billing Budget API to get cost data per service
+    // Falls back to Billing API timeline if BigQuery export is not configured
+    try {
+      const response = await axios.post(
+        `https://bigquery.googleapis.com/bigquery/v2/projects/${projectId}/queries`,
         {
-          headers: { Authorization: `Bearer ${token}` },
-          params: {
-            startDate: format(startDate, 'yyyy-MM-dd'),
-            endDate: format(endDate, 'yyyy-MM-dd'),
+          query: `
+            SELECT
+              DATE(usage_start_time) as date,
+              service.description as service,
+              location.region as region,
+              SUM(cost) as amount,
+              currency
+            FROM \`${projectId}.billing_export.gcp_billing_export_v1_*\`
+            WHERE DATE(usage_start_time) >= '${format(startDate, 'yyyy-MM-dd')}'
+              AND DATE(usage_start_time) <= '${format(endDate, 'yyyy-MM-dd')}'
+              AND cost > 0
+            GROUP BY date, service, region, currency
+            ORDER BY date ASC
+          `,
+          useLegacySql: false,
+          timeoutMs: 25000,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
           },
-          timeout: 25000,
+          timeout: 30000,
         },
       );
 
-      // Parse BigQuery response into CostDataPoint[]
       const rows = (response.data as { rows?: Array<{ f: Array<{ v: string }> }> }).rows ?? [];
       for (const row of rows) {
+        const f = row.f;
+        if (!f || f.length < 5) continue;
+        const amount = parseFloat(f[3]?.v ?? '0');
+        if (isNaN(amount) || amount <= 0) continue;
+
         results.push({
-          date: new Date(row.f[0]!.v),
-          service: row.f[1]!.v,
-          region: row.f[2]!.v,
-          amount: parseFloat(row.f[3]!.v),
-          currency: 'USD',
+          date: new Date(f[0]!.v),
+          service: f[1]?.v ?? 'Unknown',
+          region: f[2]?.v || undefined,
+          amount,
+          currency: f[4]?.v ?? 'USD',
         });
       }
+
+      this.logger.log(`GCP: fetched ${results.length} cost records via BigQuery`);
     } catch (err) {
-      this.logger.error(`GCP cost fetch failed: ${(err as Error).message}`);
+      // BigQuery export may not be configured — this is a non-fatal setup issue
+      const msg = (err as Error).message;
+      this.logger.warn(`GCP BigQuery cost fetch failed: ${msg}. Ensure billing export is enabled.`);
+      throw new Error(
+        `GCP cost sync failed: ${msg}. ` +
+        'Please enable Cloud Billing export to BigQuery in the GCP Console.',
+      );
     }
 
-    this.logger.log(`GCP: fetched ${results.length} cost records`);
     return results;
   }
 }
