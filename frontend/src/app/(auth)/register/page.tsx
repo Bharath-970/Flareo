@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Zap, ArrowRight } from 'lucide-react';
+import { Zap, ArrowRight, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
 
@@ -50,23 +50,45 @@ interface MeResponse {
   };
 }
 
+interface InviteInfo { email: string; role: string; organizationName: string }
+
 export default function RegisterPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const inviteToken = searchParams.get('invite');
   const { setAuth } = useAuthStore();
   const [error, setError] = useState<string | null>(null);
   const [pwValue, setPwValue] = useState('');
+  const [inviteInfo, setInviteInfo] = useState<InviteInfo | null>(null);
 
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<RegisterForm>({ resolver: zodResolver(registerSchema) });
+
+  useEffect(() => {
+    if (!inviteToken) return;
+    api.get<{ data: InviteInfo }>(`/auth/invite/${inviteToken}`)
+      .then(res => {
+        const info = res.data.data;
+        setInviteInfo(info);
+        setValue('email', info.email);
+      })
+      .catch(() => {/* invalid token — ignore, user can still register */});
+  }, [inviteToken, setValue]);
 
   const onSubmit = async (data: RegisterForm) => {
     setError(null);
     try {
       // Backend sets httpOnly cookies — no tokens in response body
       await api.post('/auth/register', data);
+
+      // If registering via invite, accept the invite to join the org
+      if (inviteToken) {
+        try { await api.post(`/auth/accept-invite/${inviteToken}`); } catch { /* non-fatal */ }
+      }
 
       const meRes = await api.get<MeResponse>('/auth/me');
       const user = meRes.data.data;
@@ -146,7 +168,17 @@ export default function RegisterPage() {
           </Link>
 
           <h1 className="font-serif text-3xl font-bold text-stone-900 mb-2">Create your account</h1>
-          <p className="text-stone-500 text-sm mb-8">14-day free trial. No credit card required.</p>
+          {inviteInfo ? (
+            <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 mb-6">
+              <Users className="h-4 w-4 text-blue-600 flex-shrink-0" />
+              <p className="text-sm text-blue-700">
+                You've been invited to join <strong>{inviteInfo.organizationName}</strong> as a{' '}
+                <strong>{inviteInfo.role.charAt(0) + inviteInfo.role.slice(1).toLowerCase()}</strong>.
+              </p>
+            </div>
+          ) : (
+            <p className="text-stone-500 text-sm mb-8">14-day free trial. No credit card required.</p>
+          )}
 
           {error && (
             <motion.div

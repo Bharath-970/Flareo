@@ -1,11 +1,14 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
 import { formatCurrency } from '@/lib/utils';
-import { Lightbulb, CheckCircle, XCircle, TrendingDown } from 'lucide-react';
+import {
+  Lightbulb, CheckCircle, XCircle, TrendingDown, AlertTriangle,
+  Terminal, Info, X, ArrowRight, Zap,
+} from 'lucide-react';
 
 interface Recommendation {
   id: string;
@@ -20,24 +23,309 @@ interface Recommendation {
 }
 
 const effortColor: Record<string, string> = {
-  LOW: 'bg-green-100 text-green-700',
+  LOW:    'bg-green-100 text-green-700',
   MEDIUM: 'bg-yellow-100 text-yellow-700',
-  HIGH: 'bg-red-100 text-red-700',
+  HIGH:   'bg-red-100 text-red-700',
 };
 
 const typeLabel: Record<string, string> = {
-  IDLE_RESOURCE: 'Idle Resource',
-  RIGHTSIZING: 'Rightsizing',
-  RESERVED_INSTANCE: 'Reserved Instance',
-  SPOT_INSTANCE: 'Spot Instance',
+  IDLE_RESOURCE:        'Idle Resource',
+  RIGHTSIZING:          'Rightsizing',
+  RESERVED_INSTANCE:    'Reserved Instance',
+  SPOT_INSTANCE:        'Spot Instance',
   STORAGE_OPTIMIZATION: 'Storage Optimization',
   NETWORK_OPTIMIZATION: 'Network Optimization',
 };
+
+interface ActionGuide {
+  irreversible: boolean;
+  warning?: string;
+  impact: string[];
+  steps: string[];
+  cli?: string;
+}
+
+function getActionGuide(rec: Recommendation): ActionGuide {
+  const t = rec.type;
+  const title = rec.title.toLowerCase();
+
+  if (t === 'IDLE_RESOURCE' && title.includes('load balancer')) {
+    return {
+      irreversible: true,
+      warning: 'This permanently deletes the load balancer. Update any DNS records or Route 53 aliases pointing to it first.',
+      impact: [
+        `Save ~${formatCurrency(rec.estimatedMonthlySavings, 'INR')}/month immediately`,
+        'The ALB and its listeners will be permanently removed',
+        'Any targets registered to this ALB will be deregistered',
+        'Existing connections will be dropped',
+      ],
+      steps: [
+        'Open the AWS Console → EC2 → Load Balancers',
+        'Identify the Application Load Balancer receiving 0 requests',
+        'Check the Listeners tab — confirm no active rules are needed',
+        'Go to Route 53 (or your DNS provider) and remove any alias records pointing to this ALB',
+        'Back in Load Balancers — select the ALB → Actions → Delete load balancer',
+        'Type "confirm" in the prompt and click Delete',
+        'Return here and click "Mark as applied" to record the saving',
+      ],
+      cli: 'aws elbv2 delete-load-balancer --load-balancer-arn <ALB_ARN> --region ap-south-1',
+    };
+  }
+
+  if (t === 'IDLE_RESOURCE') {
+    return {
+      irreversible: false,
+      warning: 'Verify the resource is truly idle before deleting. Check CloudWatch metrics for recent activity.',
+      impact: [
+        `Save ~${formatCurrency(rec.estimatedMonthlySavings, 'INR')}/month`,
+        'The idle resource will be stopped or deleted',
+        'No active workloads should be affected',
+      ],
+      steps: [
+        'Open the AWS Console and navigate to the relevant service',
+        'Check CloudWatch metrics — confirm the resource has had no activity for 14+ days',
+        'Stop or terminate the idle resource',
+        'Monitor for 24 hours to ensure nothing breaks',
+        'Return here and click "Mark as applied"',
+      ],
+    };
+  }
+
+  if (t === 'RIGHTSIZING') {
+    return {
+      irreversible: false,
+      warning: 'Downsizing reduces compute headroom. Monitor CPU and memory closely for 48 hours after the change.',
+      impact: [
+        `Save ~${formatCurrency(rec.estimatedMonthlySavings, 'INR')}/month (~38% reduction)`,
+        'vCPU and RAM will be reduced to match actual usage',
+        'Application performance stays the same if avg CPU < 15%',
+        'Instance must be stopped briefly during the resize',
+      ],
+      steps: [
+        'Open AWS Console → EC2 → Instances',
+        'Select the over-provisioned instance → Instance State → Stop',
+        'Wait for the instance to fully stop (Status: stopped)',
+        'Actions → Instance Settings → Change Instance Type',
+        'Select the recommended type (e.g. t3.small)',
+        'Start the instance → verify your application is running',
+        'Set a CloudWatch alarm: CPU > 80% for 15 min → notify you',
+        'Return here and click "Mark as applied"',
+      ],
+      cli: 'aws ec2 modify-instance-attribute --instance-id <ID> --instance-type t3.small',
+    };
+  }
+
+  if (t === 'RESERVED_INSTANCE') {
+    return {
+      irreversible: false,
+      warning: 'Reserved Instances are a 1-year commitment. You pay for the full term regardless of usage. Confirm you need this instance for at least 12 months.',
+      impact: [
+        `Save ~${formatCurrency(rec.estimatedMonthlySavings, 'INR')}/month (~42% vs on-demand)`,
+        'No change to the running instance — billing switches automatically',
+        'Commitment: 1 year, paid monthly or upfront',
+        'Savings begin immediately after purchase',
+      ],
+      steps: [
+        'Open AWS Console → RDS → Reserved instances',
+        'Click "Purchase reserved DB instances"',
+        'Select the same DB instance class you are currently running',
+        'Choose Term: 1 year, Offering type: Partial Upfront (best balance)',
+        'Set Quantity to match your current instance count',
+        'Review the total cost and confirm purchase',
+        'AWS will automatically apply the RI discount to matching instances',
+        'Return here and click "Mark as applied"',
+      ],
+    };
+  }
+
+  if (t === 'STORAGE_OPTIMIZATION') {
+    return {
+      irreversible: false,
+      impact: [
+        `Save ~${formatCurrency(rec.estimatedMonthlySavings, 'INR')}/month on storage costs`,
+        'Objects not accessed in 30 days auto-move to cheaper storage tiers',
+        'Zero downtime — objects remain fully accessible at all times',
+        'Slight retrieval latency from Archive tiers (milliseconds to seconds)',
+      ],
+      steps: [
+        'Open AWS Console → S3 → select the bucket',
+        'Go to Management tab → Create lifecycle rule',
+        'Name the rule "intelligent-tiering", apply to all objects',
+        'Add transition: "Move current versions to Intelligent-Tiering" — After 0 days',
+        'Save the rule — AWS will begin tiering objects automatically',
+        'Repeat for each affected bucket (you have 3)',
+        'Return here and click "Mark as applied"',
+      ],
+      cli: 'aws s3 cp s3://BUCKET s3://BUCKET --recursive --storage-class INTELLIGENT_TIERING',
+    };
+  }
+
+  // Generic fallback
+  return {
+    irreversible: false,
+    impact: [
+      `Save ~${formatCurrency(rec.estimatedMonthlySavings, 'INR')}/month`,
+      'Follow the steps below to apply this optimization',
+    ],
+    steps: [
+      'Review the recommendation details above',
+      'Log into your AWS / cloud console',
+      'Apply the recommended configuration change',
+      'Verify the change is working as expected',
+      'Return here and click "Mark as applied"',
+    ],
+  };
+}
+
+function ApplyModal({
+  rec,
+  onConfirm,
+  onClose,
+  isPending,
+}: {
+  rec: Recommendation;
+  onConfirm: () => void;
+  onClose: () => void;
+  isPending: boolean;
+}) {
+  const guide = getActionGuide(rec);
+  const currency = useAuthStore((s) => s.organization?.currency ?? 'INR');
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto">
+        {/* Header */}
+        <div className="flex items-start justify-between p-6 border-b border-stone-100">
+          <div className="flex-1 pr-4">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-xs font-semibold uppercase tracking-wider text-stone-400">
+                {typeLabel[rec.type] ?? rec.type}
+              </span>
+            </div>
+            <h2 className="text-lg font-bold text-stone-900">{rec.title}</h2>
+            <p className="text-sm text-stone-500 mt-1">{rec.description}</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition-all flex-shrink-0"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-5">
+          {/* Savings callout */}
+          <div className="flex items-center gap-3 bg-green-50 border border-green-200 rounded-xl px-4 py-3">
+            <TrendingDown className="h-5 w-5 text-green-600 flex-shrink-0" />
+            <div>
+              <p className="text-sm font-bold text-green-800">
+                {formatCurrency(rec.estimatedMonthlySavings, currency)}/month savings
+              </p>
+              <p className="text-xs text-green-600 mt-0.5">After applying this recommendation</p>
+            </div>
+          </div>
+
+          {/* Warning */}
+          {guide.irreversible && (
+            <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
+              <AlertTriangle className="h-4 w-4 text-red-600 mt-0.5 flex-shrink-0" />
+              <p className="text-sm text-red-700 font-medium">
+                This action is <strong>irreversible</strong>. {guide.warning}
+              </p>
+            </div>
+          )}
+          {!guide.irreversible && guide.warning && (
+            <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+              <Info className="h-4 w-4 text-amber-600 mt-0.5 flex-shrink-0" />
+              <p className="text-sm text-amber-700">{guide.warning}</p>
+            </div>
+          )}
+
+          {/* What will change */}
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400 mb-2.5">
+              What changes
+            </h3>
+            <ul className="space-y-2">
+              {guide.impact.map((item, i) => (
+                <li key={i} className="flex items-start gap-2 text-sm text-stone-700">
+                  <Zap className="h-3.5 w-3.5 text-blue-500 mt-0.5 flex-shrink-0" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Steps */}
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400 mb-2.5">
+              Steps to apply in AWS Console
+            </h3>
+            <ol className="space-y-2.5">
+              {guide.steps.map((step, i) => (
+                <li key={i} className="flex items-start gap-3">
+                  <span className="flex-shrink-0 h-5 w-5 rounded-full bg-stone-900 text-white text-[10px] font-bold flex items-center justify-center mt-0.5">
+                    {i + 1}
+                  </span>
+                  <p className="text-sm text-stone-700 leading-relaxed">{step}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          {/* CLI snippet */}
+          {guide.cli && (
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-stone-400 mb-2 flex items-center gap-1.5">
+                <Terminal className="h-3 w-3" /> Or use AWS CLI
+              </h3>
+              <pre className="bg-stone-900 text-green-400 text-xs rounded-xl px-4 py-3 overflow-x-auto font-mono leading-relaxed whitespace-pre-wrap break-all">
+                {guide.cli}
+              </pre>
+            </div>
+          )}
+
+          {/* Note */}
+          <p className="text-xs text-stone-400 bg-stone-50 rounded-xl px-4 py-3">
+            Flareo does not execute changes in your cloud account directly. Apply the change
+            manually using the steps above, then confirm below so we can track your savings.
+          </p>
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center gap-3 px-6 py-4 border-t border-stone-100 bg-stone-50 rounded-b-2xl">
+          <button
+            onClick={onClose}
+            className="flex-1 px-4 py-2.5 border border-stone-200 rounded-xl text-sm font-semibold text-stone-700 hover:bg-white transition-all"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={onConfirm}
+            disabled={isPending}
+            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-sm font-semibold transition-all disabled:opacity-60"
+          >
+            {isPending ? (
+              <div className="h-4 w-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+            ) : (
+              <>
+                <CheckCircle className="h-4 w-4" />
+                Mark as applied
+                <ArrowRight className="h-3.5 w-3.5" />
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function RecommendationsPage() {
   const { organization } = useAuthStore();
   const currency = organization?.currency ?? 'INR';
   const queryClient = useQueryClient();
+  const [applyingRec, setApplyingRec] = useState<Recommendation | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['recommendations'],
@@ -53,7 +341,10 @@ export default function RecommendationsPage() {
   const updateMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
       api.patch(`/recommendations/${id}/status`, { status }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['recommendations'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['recommendations'] });
+      setApplyingRec(null);
+    },
   });
 
   if (isLoading) {
@@ -99,7 +390,7 @@ export default function RecommendationsPage() {
                     </span>
                     {rec.effort && (
                       <span className={`text-xs font-medium px-2 py-0.5 rounded ${effortColor[rec.effort] ?? 'bg-gray-100 text-gray-700'}`}>
-                        {rec.effort} effort
+                        {rec.effort.charAt(0) + rec.effort.slice(1).toLowerCase()} effort
                       </span>
                     )}
                   </div>
@@ -116,15 +407,16 @@ export default function RecommendationsPage() {
 
                   <div className="flex gap-2 mt-3 justify-end">
                     <button
-                      onClick={() => updateMutation.mutate({ id: rec.id, status: 'APPLIED' })}
-                      className="flex items-center gap-1 px-2.5 py-1.5 bg-green-600 text-white rounded text-xs font-medium hover:bg-green-700"
+                      onClick={() => setApplyingRec(rec)}
+                      className="flex items-center gap-1 px-2.5 py-1.5 bg-green-600 text-white rounded text-xs font-medium hover:bg-green-700 transition-colors"
                     >
                       <CheckCircle className="h-3.5 w-3.5" />
                       Apply
                     </button>
                     <button
                       onClick={() => updateMutation.mutate({ id: rec.id, status: 'DISMISSED' })}
-                      className="flex items-center gap-1 px-2.5 py-1.5 border border-gray-300 text-gray-600 rounded text-xs font-medium hover:bg-gray-50"
+                      disabled={updateMutation.isPending}
+                      className="flex items-center gap-1 px-2.5 py-1.5 border border-gray-300 text-gray-600 rounded text-xs font-medium hover:bg-gray-50 transition-colors"
                     >
                       <XCircle className="h-3.5 w-3.5" />
                       Dismiss
@@ -135,6 +427,16 @@ export default function RecommendationsPage() {
             </div>
           ))}
         </div>
+      )}
+
+      {/* Apply confirmation modal */}
+      {applyingRec && (
+        <ApplyModal
+          rec={applyingRec}
+          onConfirm={() => updateMutation.mutate({ id: applyingRec.id, status: 'APPLIED' })}
+          onClose={() => setApplyingRec(null)}
+          isPending={updateMutation.isPending}
+        />
       )}
     </div>
   );

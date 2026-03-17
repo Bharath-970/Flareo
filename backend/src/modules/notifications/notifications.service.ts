@@ -160,6 +160,46 @@ export class NotificationsService {
     });
   }
 
+  async sendInviteEmail(
+    email: string,
+    inviterName: string,
+    orgName: string,
+    role: string,
+    inviteUrl: string,
+  ): Promise<void> {
+    await this.sendEmail({
+      to: email,
+      subject: `${inviterName} invited you to join ${orgName} on Flareo`,
+      html: `
+        <div style="font-family: sans-serif; max-width: 560px; margin: 0 auto; background: #fafaf7; padding: 40px 24px; border-radius: 12px;">
+          <div style="text-align: center; margin-bottom: 32px;">
+            <div style="display: inline-block; background: #2563eb; border-radius: 10px; padding: 10px 14px;">
+              <span style="color: white; font-size: 20px; font-weight: 800; letter-spacing: -0.5px;">Flareo</span>
+            </div>
+          </div>
+          <h2 style="color: #0c0a09; font-size: 22px; font-weight: 700; text-align: center; margin-bottom: 8px;">
+            You've been invited to ${orgName}
+          </h2>
+          <p style="color: #78716c; text-align: center; margin-bottom: 32px;">
+            <strong>${inviterName}</strong> has invited you to join <strong>${orgName}</strong> on Flareo as a <strong>${role.charAt(0) + role.slice(1).toLowerCase()}</strong>.
+          </p>
+          <div style="text-align: center; margin-bottom: 32px;">
+            <a href="${inviteUrl}"
+               style="background: #2563eb; color: white; padding: 14px 32px; text-decoration: none; border-radius: 10px; font-weight: 700; font-size: 15px; display: inline-block;">
+              Accept invitation
+            </a>
+          </div>
+          <p style="color: #a8a29e; font-size: 12px; text-align: center; margin-bottom: 8px;">
+            This invite link expires in 7 days.
+          </p>
+          <p style="color: #a8a29e; font-size: 12px; text-align: center;">
+            If you didn't expect this invitation, you can safely ignore this email.
+          </p>
+        </div>
+      `,
+    });
+  }
+
   async sendWelcomeEmail(email: string, firstName: string): Promise<void> {
     await this.sendEmail({
       to: email,

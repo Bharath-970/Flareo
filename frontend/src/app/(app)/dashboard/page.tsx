@@ -12,6 +12,10 @@ import {
   DollarSign,
   AlertTriangle,
   Lightbulb,
+  Sun,
+  Sunset,
+  Moon,
+  Sunrise,
 } from 'lucide-react';
 import {
   LineChart,
@@ -40,8 +44,16 @@ interface TrendData {
 
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'];
 
+function useGreeting(firstName: string) {
+  const hour = new Date().getHours();
+  if (hour < 12) return { text: `Good morning, ${firstName}`, Icon: Sunrise,  color: 'text-amber-400' };
+  if (hour < 17) return { text: `Good afternoon, ${firstName}`, Icon: Sun,     color: 'text-orange-400' };
+  if (hour < 21) return { text: `Good evening, ${firstName}`, Icon: Sunset,   color: 'text-rose-400' };
+  return           { text: `Good night, ${firstName}`,    Icon: Moon,    color: 'text-indigo-400' };
+}
+
 export default function DashboardPage() {
-  const { organization } = useAuthStore();
+  const { organization, user } = useAuthStore();
   const currency = organization?.currency ?? 'INR';
 
   const { data: summary, isLoading: summaryLoading } = useQuery({
@@ -69,11 +81,16 @@ export default function DashboardPage() {
   }
 
   const isIncrease = (summary?.changePercent ?? 0) > 0;
+  const { text, Icon, color } = useGreeting(user?.firstName ?? 'there');
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div>
+        <p className={`flex items-center gap-1.5 text-sm font-medium text-stone-400 mb-0.5`}>
+          <Icon className={`h-4 w-4 ${color}`} strokeWidth={1.5} />
+          {text}
+        </p>
         <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
         <p className="text-gray-500 mt-1">Your cloud spending overview</p>
       </div>
@@ -123,7 +140,12 @@ export default function DashboardPage() {
                 />
                 <YAxis
                   tick={{ fontSize: 11 }}
-                  tickFormatter={(v: number) => `₹${(v / 1000).toFixed(0)}k`}
+                  tickCount={5}
+                  tickFormatter={(v: number) => {
+                    if (v === 0) return '₹0';
+                    const k = v / 1000;
+                    return k % 1 === 0 ? `₹${k}k` : `₹${k.toFixed(1)}k`;
+                  }}
                 />
                 <Tooltip
                   formatter={(value: number) => [formatCurrency(value, currency), 'Spend']}

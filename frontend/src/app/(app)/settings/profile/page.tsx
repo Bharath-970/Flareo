@@ -1,13 +1,13 @@
 'use client';
 
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useMutation } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
-import { Loader2, CheckCircle, User } from 'lucide-react';
+import { Loader2, CheckCircle, User, Camera } from 'lucide-react';
 
 const schema = z.object({
   firstName: z.string().min(1, 'Required').max(50),
@@ -17,13 +17,16 @@ type FormData = z.infer<typeof schema>;
 
 export default function ProfilePage() {
   const { user, setAuth, organization, role } = useAuthStore();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: { firstName: user?.firstName ?? '', lastName: user?.lastName ?? '' },
   });
 
-  const mutation = useMutation({
+  const updateMutation = useMutation({
     mutationFn: async (data: FormData) => {
       const res = await api.patch<{ data: typeof user }>('/users/me', data);
       return res.data.data;
@@ -35,33 +38,120 @@ export default function ProfilePage() {
     },
   });
 
+  const avatarMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await api.post<{ data: typeof user }>('/users/me/avatar', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return res.data.data;
+    },
+    onSuccess: (updated) => {
+      if (updated && user && organization && role) {
+        setAuth({ user: { ...user, ...updated }, organization, role });
+      }
+      setUploadError(null);
+    },
+    onError: () => {
+      setUploadError('Upload failed. Use a JPEG, PNG or WebP under 5 MB.');
+      setAvatarPreview(null);
+    },
+  });
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Client-side size check
+    if (file.size > 5 * 1024 * 1024) {
+      setUploadError('File too large. Max 5 MB.');
+      return;
+    }
+
+    setUploadError(null);
+    const objectUrl = URL.createObjectURL(file);
+    setAvatarPreview(objectUrl);
+    avatarMutation.mutate(file);
+  }
+
+  const displayAvatar = avatarPreview ?? user?.avatarUrl ?? null;
   const initials = user ? `${user.firstName[0]}${user.lastName[0]}`.toUpperCase() : '?';
 
   return (
     <div className="max-w-2xl space-y-8">
       <div>
         <h2 className="text-xl font-bold text-stone-900">Profile</h2>
-        <p className="text-sm text-stone-500 mt-1">Update your name and view your account details.</p>
+        <p className="text-sm text-stone-500 mt-1">Update your name and profile picture.</p>
       </div>
 
       {/* Avatar card */}
       <div className="bg-white border border-stone-200 rounded-2xl p-6 flex items-center gap-5">
-        <div className="h-16 w-16 rounded-2xl bg-blue-600 flex items-center justify-center text-xl font-bold text-white flex-shrink-0">
-          {initials}
-        </div>
-        <div>
+        {/* Clickable avatar */}
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="relative h-16 w-16 rounded-2xl flex-shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          title="Change profile picture"
+        >
+          {displayAvatar ? (
+            <img
+              src={displayAvatar}
+              alt="Profile"
+              className="h-16 w-16 rounded-2xl object-cover"
+            />
+          ) : (
+            <div className="h-16 w-16 rounded-2xl bg-blue-600 flex items-center justify-center text-xl font-bold text-white">
+              {initials}
+            </div>
+          )}
+          {/* Overlay */}
+          <div className="absolute inset-0 rounded-2xl bg-black/0 group-hover:bg-black/40 transition-all flex items-center justify-center">
+            {avatarMutation.isPending ? (
+              <Loader2 className="h-5 w-5 text-white animate-spin opacity-0 group-hover:opacity-100 transition-opacity" />
+            ) : (
+              <Camera className="h-5 w-5 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+            )}
+          </div>
+        </button>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+
+        <div className="flex-1 min-w-0">
           <p className="font-semibold text-stone-900 text-lg">{user?.firstName} {user?.lastName}</p>
           <p className="text-stone-400 text-sm">{user?.email}</p>
           <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-semibold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
             <User className="h-2.5 w-2.5" />{role}
           </span>
         </div>
+
+        <div className="text-right flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+          >
+            {displayAvatar ? 'Change photo' : 'Upload photo'}
+          </button>
+          {avatarMutation.isSuccess && (
+            <p className="text-xs text-emerald-600 mt-1 font-medium">Saved!</p>
+          )}
+          {uploadError && (
+            <p className="text-xs text-red-500 mt-1">{uploadError}</p>
+          )}
+        </div>
       </div>
 
       {/* Edit form */}
       <div className="bg-white border border-stone-200 rounded-2xl p-6">
         <h3 className="font-semibold text-stone-800 mb-5">Personal information</h3>
-        <form onSubmit={handleSubmit((data) => mutation.mutate(data))} className="space-y-5">
+        <form onSubmit={handleSubmit((data) => updateMutation.mutate(data))} className="space-y-5">
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-stone-700 mb-1.5">First name</label>
@@ -94,17 +184,17 @@ export default function ProfilePage() {
           <div className="flex items-center gap-3 pt-1">
             <button
               type="submit"
-              disabled={mutation.isPending}
+              disabled={updateMutation.isPending}
               className="flex items-center gap-2 bg-stone-900 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-stone-700 disabled:opacity-50 transition-all"
             >
-              {mutation.isPending
+              {updateMutation.isPending
                 ? <Loader2 className="h-4 w-4 animate-spin" />
-                : mutation.isSuccess
+                : updateMutation.isSuccess
                 ? <CheckCircle className="h-4 w-4 text-emerald-400" />
                 : null}
               Save changes
             </button>
-            {mutation.isSuccess && (
+            {updateMutation.isSuccess && (
               <p className="text-sm text-emerald-600 font-medium">Saved!</p>
             )}
           </div>

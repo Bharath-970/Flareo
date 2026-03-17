@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
   HttpCode,
   HttpStatus,
+  Param,
   Post,
   Req,
   Res,
@@ -18,7 +20,9 @@ import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { PrismaService } from '../../prisma/prisma.service';
+import { RedisService } from '../../redis/redis.service';
 import { SanitizationPipe } from '../../common/pipes/sanitization.pipe';
+import { Role } from '@flareo/shared';
 
 const IS_PROD = process.env['NODE_ENV'] === 'production';
 
@@ -49,6 +53,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
   ) {}
 
   @Public()
@@ -135,6 +140,42 @@ export class AuthController {
     await this.authService.logout(user.sub);
     clearAuthCookies(res);
     return { message: 'Logged out successfully' };
+  }
+
+  // ── Org Invite ────────────────────────────────────────────────────────
+
+  @Public()
+  @Get('invite/:token')
+  async getInviteInfo(@Param('token') token: string) {
+    const raw = await this.redis.get(`org:invite:${token}`);
+    if (!raw) throw new BadRequestException('Invite link is invalid or has expired');
+    const { organizationId, email, role } = JSON.parse(raw) as { organizationId: string; email: string; role: string };
+    const org = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { name: true },
+    });
+    return { email, role, organizationName: org?.name ?? 'Flareo' };
+  }
+
+  @Post('accept-invite/:token')
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async acceptInvite(@Param('token') token: string, @CurrentUser() user: JwtUser) {
+    const raw = await this.redis.get(`org:invite:${token}`);
+    if (!raw) throw new BadRequestException('Invite link is invalid or has expired');
+    const { organizationId, role } = JSON.parse(raw) as { organizationId: string; role: string };
+
+    // Check if already member
+    const existing = await this.prisma.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId, userId: user.sub } },
+    });
+    if (!existing) {
+      await this.prisma.organizationMember.create({
+        data: { organizationId, userId: user.sub, role: role as Role },
+      });
+    }
+    await this.redis.del(`org:invite:${token}`);
+    return { success: true, organizationId };
   }
 
   @Get('me')

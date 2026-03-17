@@ -7,19 +7,41 @@ const USER_EMAIL = process.env.SEED_EMAIL ?? 'demo@flareo.in';
 const ORG_SLUG   = 'acme-corp';
 
 const AWS_SERVICES = [
-  { name: 'Amazon EC2',             region: 'ap-south-1', base: 420, variance: 60 },
-  { name: 'Amazon RDS',             region: 'ap-south-1', base: 180, variance: 20 },
-  { name: 'Amazon S3',              region: 'us-east-1',  base: 45,  variance: 15 },
-  { name: 'AWS Lambda',             region: 'ap-south-1', base: 12,  variance: 8  },
-  { name: 'Amazon CloudFront',      region: 'us-east-1',  base: 55,  variance: 20 },
-  { name: 'Elastic Load Balancing', region: 'ap-south-1', base: 22,  variance: 5  },
-  { name: 'Amazon Route 53',        region: 'us-east-1',  base: 8,   variance: 2  },
-  { name: 'Amazon CloudWatch',      region: 'ap-south-1', base: 14,  variance: 4  },
-  { name: 'AWS Data Transfer',      region: 'ap-south-1', base: 30,  variance: 10 },
+  { name: 'Amazon EC2',             region: 'ap-south-1', base: 680,  variance: 120 },
+  { name: 'Amazon RDS',             region: 'ap-south-1', base: 290,  variance: 40  },
+  { name: 'Amazon S3',              region: 'us-east-1',  base: 85,   variance: 30  },
+  { name: 'AWS Lambda',             region: 'ap-south-1', base: 28,   variance: 18  },
+  { name: 'Amazon CloudFront',      region: 'us-east-1',  base: 110,  variance: 50  },
+  { name: 'Elastic Load Balancing', region: 'ap-south-1', base: 38,   variance: 8   },
+  { name: 'Amazon Route 53',        region: 'us-east-1',  base: 12,   variance: 3   },
+  { name: 'Amazon CloudWatch',      region: 'ap-south-1', base: 22,   variance: 8   },
+  { name: 'AWS Data Transfer',      region: 'ap-south-1', base: 65,   variance: 25  },
+];
+
+// Spike events: { daysAgo, service, multiplier }
+const SPIKES = [
+  { day: 65, service: 'Amazon EC2',        mult: 4.1  }, // big EC2 runaway
+  { day: 42, service: 'Amazon CloudFront', mult: 5.8  }, // traffic surge
+  { day: 28, service: 'Amazon RDS',        mult: 2.9  }, // RDS overload
+  { day: 14, service: 'Amazon EC2',        mult: 2.4  }, // smaller EC2 event
+  { day: 6,  service: 'AWS Data Transfer', mult: 6.2  }, // recent data egress spike
+  { day: 3,  service: 'Amazon EC2',        mult: 1.8  }, // ongoing elevated EC2
 ];
 
 function jitter(base: number, variance: number) {
-  return +(base + (Math.random() - 0.5) * variance * 2).toFixed(6);
+  // Skew slightly positive to feel realistic (cloud costs rarely go negative)
+  return +(base + (Math.random() * variance * 1.4 - variance * 0.4)).toFixed(6);
+}
+
+// Weekend factor — costs dip ~20% Sat/Sun
+function weekendFactor(date: Date): number {
+  const day = date.getDay();
+  return (day === 0 || day === 6) ? 0.78 : 1;
+}
+
+// Gradual growth trend — costs rise ~18% over 90 days
+function growthFactor(daysFromStart: number): number {
+  return 1 + daysFromStart * 0.002;
 }
 
 function daysAgo(n: number): Date {
@@ -90,33 +112,38 @@ async function main() {
   const dailySummaries: any[] = [];
 
   for (let d = 89; d >= 0; d--) {
-    const date = daysAgo(d);
-    const trend = 1 + (89 - d) * 0.0015;
-    const anomaly = d === 20;
+    const date  = daysAgo(d);
+    const gf    = growthFactor(89 - d);
+    const wf    = weekendFactor(date);
     let dayTotal = 0;
     const breakdown: Record<string, number> = {};
 
     for (const svc of AWS_SERVICES) {
-      let amount = jitter(svc.base, svc.variance) * trend;
-      if (anomaly && svc.name === 'Amazon EC2') amount *= 3.2;
-      amount = +amount.toFixed(6);
+      let amount = jitter(svc.base, svc.variance) * gf * wf;
+
+      // Apply spike multipliers
+      const spike = SPIKES.find(s => s.day === d && s.service === svc.name);
+      if (spike) amount *= spike.mult;
+
+      amount = +Math.max(amount, 0.01).toFixed(6);
       dayTotal += amount;
-      breakdown[svc.name] = +(breakdown[svc.name] ?? 0) + amount;
+      breakdown[svc.name] = +((breakdown[svc.name] ?? 0) + amount).toFixed(4);
+
       costRecords.push({
         cloudAccountId: account.id,
         date,
-        service:        svc.name,
-        region:         svc.region,
+        service:  svc.name,
+        region:   svc.region,
         amount,
-        currency:       'USD',
+        currency: 'INR',
       });
     }
 
     dailySummaries.push({
       cloudAccountId: account.id,
       date,
-      totalAmount:    +dayTotal.toFixed(6),
-      currency:       'USD',
+      totalAmount: +dayTotal.toFixed(6),
+      currency:    'INR',
       breakdown,
     });
   }
@@ -128,20 +155,35 @@ async function main() {
   console.log(`✓  ${costRecords.length} cost records + 90 daily summaries`);
 
   await prisma.costAnomaly.deleteMany({ where: { cloudAccountId: account.id } });
-  await prisma.costAnomaly.create({
-    data: {
-      cloudAccountId: account.id,
-      date:           daysAgo(20),
-      service:        'Amazon EC2',
-      region:         'ap-south-1',
-      expectedAmount: 420,
-      actualAmount:   1344,
-      deviation:      2.2,
-      severity:       AnomalySeverity.HIGH,
-      description:    'EC2 spend spiked 3.2× above baseline — possibly a runaway autoscaling event.',
-    },
+  await prisma.costAnomaly.createMany({
+    data: [
+      {
+        cloudAccountId: account.id, date: daysAgo(65),
+        service: 'Amazon EC2', region: 'ap-south-1',
+        expectedAmount: 680, actualAmount: 2788, deviation: 3.1, severity: AnomalySeverity.CRITICAL,
+        description: 'EC2 spend spiked 4.1× above baseline — runaway autoscaling group in ap-south-1.',
+      },
+      {
+        cloudAccountId: account.id, date: daysAgo(42),
+        service: 'Amazon CloudFront', region: 'us-east-1',
+        expectedAmount: 110, actualAmount: 638, deviation: 4.8, severity: AnomalySeverity.HIGH,
+        description: 'CloudFront data transfer spiked 5.8× — potential DDoS or viral traffic event.',
+      },
+      {
+        cloudAccountId: account.id, date: daysAgo(28),
+        service: 'Amazon RDS', region: 'ap-south-1',
+        expectedAmount: 290, actualAmount: 841, deviation: 1.9, severity: AnomalySeverity.HIGH,
+        description: 'RDS CPU and I/O spiked 2.9× — long-running queries or missing index detected.',
+      },
+      {
+        cloudAccountId: account.id, date: daysAgo(6),
+        service: 'AWS Data Transfer', region: 'ap-south-1',
+        expectedAmount: 65, actualAmount: 403, deviation: 5.2, severity: AnomalySeverity.CRITICAL,
+        description: 'Data transfer spiked 6.2× in the last 6 days — possible large uncompressed export.',
+      },
+    ],
   });
-  console.log(`✓  1 anomaly (EC2 spike 20 days ago)`);
+  console.log(`✓  4 anomalies seeded`);
 
   await prisma.recommendation.deleteMany({ where: { cloudAccountId: account.id } });
   await prisma.recommendation.createMany({
@@ -185,7 +227,7 @@ async function main() {
       startDate:       new Date(new Date().getFullYear(), new Date().getMonth(), 1),
       cloudAccountIds: [account.id],
       services:        [],
-      currentSpend:    18200,
+      currentSpend:    41800,
       alertRules: {
         create: [
           { thresholdType: AlertThresholdType.PERCENTAGE, thresholdValue: 80,  notifyEmails: [user.email] },

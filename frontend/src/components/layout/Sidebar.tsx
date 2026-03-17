@@ -7,9 +7,18 @@ import { cn } from '@/lib/utils';
 import {
   LayoutDashboard, BarChart3, Cloud, Lightbulb,
   Target, FileText, Settings, LogOut, Zap,
+  Shield, Eye, Wrench, DollarSign,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/auth.store';
 import { api } from '@/lib/api';
+import { Role } from '@flareo/shared';
+
+const ROLE_META: Record<string, { label: string; color: string; bg: string; icon: React.ReactNode }> = {
+  [Role.ADMIN]:    { label: 'Admin',    color: 'text-purple-700', bg: 'bg-purple-100', icon: <Shield    className="h-2.5 w-2.5" /> },
+  [Role.FINANCE]:  { label: 'Finance',  color: 'text-blue-700',   bg: 'bg-blue-100',   icon: <DollarSign className="h-2.5 w-2.5" /> },
+  [Role.ENGINEER]: { label: 'Engineer', color: 'text-green-700',  bg: 'bg-green-100',  icon: <Wrench    className="h-2.5 w-2.5" /> },
+  [Role.VIEWER]:   { label: 'Viewer',   color: 'text-stone-600',  bg: 'bg-stone-100',  icon: <Eye       className="h-2.5 w-2.5" /> },
+};
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -22,7 +31,7 @@ const navItems = [
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { user, organization, clearAuth } = useAuthStore();
+  const { user, organization, role, clearAuth } = useAuthStore();
 
   return (
     <aside className="flex flex-col w-60 min-h-screen bg-white border-r border-stone-100">
@@ -70,7 +79,51 @@ export function Sidebar() {
       </nav>
 
       {/* Bottom */}
-      <div className="px-3 py-4 border-t border-stone-100 space-y-0.5">
+      <div className="px-3 pt-3 pb-2 border-t border-stone-100 space-y-1">
+        {/* User profile card — above Settings */}
+        {user && (
+          <Link
+            href="/settings/profile"
+            className="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-stone-50 transition-colors group mb-1"
+          >
+            {/* Avatar */}
+            {user.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt="Profile"
+                className="h-9 w-9 rounded-xl object-cover flex-shrink-0"
+              />
+            ) : (
+              <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
+                {user.firstName[0]}{user.lastName[0]}
+              </div>
+            )}
+
+            {/* Info */}
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-stone-900 truncate leading-tight">
+                {user.firstName} {user.lastName}
+              </p>
+              <p className="text-[11px] text-stone-400 truncate leading-tight mt-0.5">
+                {organization?.name ?? ''}
+              </p>
+              {role && ROLE_META[role] && (
+                <span className={cn(
+                  'inline-flex items-center gap-1 mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-md',
+                  ROLE_META[role]!.bg,
+                  ROLE_META[role]!.color,
+                )}>
+                  {ROLE_META[role]!.icon}
+                  {ROLE_META[role]!.label}
+                </span>
+              )}
+            </div>
+          </Link>
+        )}
+
+        {/* Divider */}
+        <div className="h-px bg-stone-100 mx-1 mb-1" />
+
         <Link
           href="/settings/billing"
           className={cn(
@@ -95,25 +148,6 @@ export function Sidebar() {
           Sign out
         </button>
       </div>
-
-      {/* User — click to open account settings */}
-      {user && (
-        <Link
-          href="/settings/profile"
-          className="px-4 py-3 border-t border-stone-100 flex items-center gap-3 hover:bg-stone-50 transition-colors group"
-        >
-          <div className="h-8 w-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
-            {user.firstName[0]}{user.lastName[0]}
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-stone-900 truncate">
-              {user.firstName} {user.lastName}
-            </p>
-            <p className="text-xs text-stone-400 truncate">{user.email}</p>
-          </div>
-          <Settings className="h-3.5 w-3.5 text-stone-300 group-hover:text-stone-500 flex-shrink-0 transition-colors" />
-        </Link>
-      )}
     </aside>
   );
 }

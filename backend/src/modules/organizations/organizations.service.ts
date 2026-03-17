@@ -2,16 +2,28 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
+import { RedisService } from '../../redis/redis.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { InviteMemberDto } from './dto/invite-member.dto';
 import { Role } from '@flareo/shared';
+import * as crypto from 'crypto';
 
 @Injectable()
 export class OrganizationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(OrganizationsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+    private readonly notifications: NotificationsService,
+    private readonly config: ConfigService,
+  ) {}
 
   async findById(organizationId: string, requestingUserId: string) {
     await this.assertMembership(organizationId, requestingUserId);
@@ -79,6 +91,12 @@ export class OrganizationsService {
   ) {
     await this.assertRole(organizationId, inviterUserId, [Role.ADMIN]);
 
+    // Load org + inviter details for the email
+    const [org, inviter] = await Promise.all([
+      this.prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true } }),
+      this.prisma.user.findUnique({ where: { id: inviterUserId }, select: { firstName: true, lastName: true } }),
+    ]);
+
     // Find user by email
     const targetUser = await this.prisma.user.findUnique({
       where: { email: dto.email },
@@ -86,24 +104,31 @@ export class OrganizationsService {
     });
 
     if (!targetUser) {
-      throw new NotFoundException('No user found with this email address');
+      // User doesn't have an account yet — send invite email with sign-up link
+      const token = crypto.randomBytes(24).toString('hex');
+      const inviteKey = `org:invite:${token}`;
+      await this.redis.set(
+        inviteKey,
+        JSON.stringify({ organizationId, email: dto.email, role: dto.role }),
+        7 * 24 * 3600, // 7 days TTL
+      );
+      const frontendUrl = this.config.get<string>('app.frontendUrl') ?? process.env['FRONTEND_URL'] ?? 'https://flareo.in';
+      const inviteUrl = `${frontendUrl}/register?invite=${token}`;
+      const inviterName = inviter ? `${inviter.firstName} ${inviter.lastName}` : 'A team member';
+      void this.notifications.sendInviteEmail(dto.email, inviterName, org?.name ?? 'Flareo', dto.role, inviteUrl);
+      this.logger.log(`Invite email sent to ${dto.email} for org ${organizationId}`);
+      return { invited: true, email: dto.email, message: 'Invite email sent' };
     }
 
     // Check if already a member
     const existing = await this.prisma.organizationMember.findUnique({
-      where: {
-        organizationId_userId: {
-          organizationId,
-          userId: targetUser.id,
-        },
-      },
+      where: { organizationId_userId: { organizationId, userId: targetUser.id } },
     });
-
     if (existing) {
       throw new ConflictException('User is already a member of this organization');
     }
 
-    return this.prisma.organizationMember.create({
+    const member = await this.prisma.organizationMember.create({
       data: {
         organizationId,
         userId: targetUser.id,
@@ -111,16 +136,16 @@ export class OrganizationsService {
         invitedByUserId: inviterUserId,
       },
       include: {
-        user: {
-          select: {
-            id: true,
-            email: true,
-            firstName: true,
-            lastName: true,
-          },
-        },
+        user: { select: { id: true, email: true, firstName: true, lastName: true } },
       },
     });
+
+    // Notify the existing user by email
+    const frontendUrl = this.config.get<string>('app.frontendUrl') ?? process.env['FRONTEND_URL'] ?? 'https://flareo.in';
+    const inviterName = inviter ? `${inviter.firstName} ${inviter.lastName}` : 'A team member';
+    void this.notifications.sendInviteEmail(dto.email, inviterName, org?.name ?? 'Flareo', dto.role, `${frontendUrl}/dashboard`);
+
+    return member;
   }
 
   async updateMemberRole(
