@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Redirect, Res } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { ReportsService, ReportParameters } from './reports.service';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
@@ -67,14 +67,7 @@ export class ReportsController {
     @CurrentUser() user: JwtUser,
     @Res() res: Response,
   ) {
-    const report = await this.reportsService.findOne(id, user.organizationId);
-
-    // Redirect to Supabase Storage URL if available
-    if (report.fileUrl) {
-      return res.redirect(302, report.fileUrl);
-    }
-
-    // Fallback: regenerate and stream directly
+    // Always stream directly to avoid CORS issues with storage redirects
     const { buffer, mimeType, filename } = await this.reportsService.streamReport(id, user.organizationId);
     res.set({
       'Content-Type': mimeType,
