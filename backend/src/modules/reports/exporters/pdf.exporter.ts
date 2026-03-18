@@ -34,7 +34,7 @@ const ROW_ALT = '#F9FAFB';
 export class PdfExporter {
   export(rows: ReportRow[], meta: PdfReportMeta): Promise<Buffer> {
     return new Promise((resolve, reject) => {
-      const doc = new PDFDocument({ margin: 48, size: 'A4', compress: true });
+      const doc = new PDFDocument({ margin: 48, size: 'A4', compress: true, bufferPages: true });
       const chunks: Buffer[] = [];
 
       doc.on('data', (chunk: Buffer) => chunks.push(chunk));
