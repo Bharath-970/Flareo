@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Redirect } from '@nestjs/common';
 import { ReportsService, ReportParameters } from './reports.service';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
 import { ArrayMaxSize, IsArray, IsEnum, IsNotEmpty, IsObject, IsOptional, IsString, IsUUID } from 'class-validator';
@@ -61,5 +61,16 @@ export class ReportsController {
     @CurrentUser() user: JwtUser,
   ) {
     return this.reportsService.findOne(id, user.organizationId);
+  }
+
+  @Get(':id/download')
+  @Redirect()
+  async download(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtUser,
+  ) {
+    const report = await this.reportsService.findOne(id, user.organizationId);
+    if (!report.fileUrl) throw new NotFoundException('File not ready yet');
+    return { url: report.fileUrl, statusCode: 302 };
   }
 }

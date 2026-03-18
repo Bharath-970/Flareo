@@ -10,8 +10,10 @@ interface Report {
   id: string;
   name: string;
   format: string;
-  status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  status: 'PENDING' | 'RUNNING' | 'SUCCESS' | 'FAILED';
   fileUrl: string | null;
+  fileSize: number | null;
+  generatedAt: string | null;
   createdAt: string;
   parameters: {
     startDate?: string;
@@ -78,11 +80,11 @@ export default function ReportsPage() {
 
   const statusIcon = (status: Report['status']) => {
     switch (status) {
-      case 'COMPLETED':
+      case 'SUCCESS':
         return <CheckCircle className="h-4 w-4 text-green-500" />;
       case 'FAILED':
         return <XCircle className="h-4 w-4 text-red-500" />;
-      case 'PROCESSING':
+      case 'RUNNING':
         return <Loader2 className="h-4 w-4 text-blue-500 animate-spin" />;
       default:
         return <Clock className="h-4 w-4 text-gray-400" />;
@@ -90,6 +92,8 @@ export default function ReportsPage() {
   };
 
   const statusLabel = (status: Report['status']) => {
+    if (status === 'SUCCESS') return 'Ready';
+    if (status === 'RUNNING') return 'Generating…';
     return status.charAt(0) + status.slice(1).toLowerCase();
   };
 
@@ -208,15 +212,13 @@ export default function ReportsPage() {
                   {statusLabel(report.status)}
                 </div>
 
-                {report.status === 'COMPLETED' && report.fileUrl && (
+                {report.status === 'SUCCESS' && report.fileUrl && (
                   <a
-                    href={report.fileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href={`/api/v1/reports/${report.id}/download`}
                     className="flex items-center gap-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 px-3 py-1.5 rounded-md text-xs font-medium"
                   >
                     <Download className="h-3.5 w-3.5" />
-                    Download
+                    Download {report.format}
                   </a>
                 )}
               </div>
