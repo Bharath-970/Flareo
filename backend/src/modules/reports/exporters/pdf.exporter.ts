@@ -46,13 +46,13 @@ export class PdfExporter {
       // ── Header bar ──────────────────────────────────────────────
       doc.rect(0, 0, doc.page.width, 72).fill(BLUE);
 
-      // Logo circle
-      doc.circle(64, 36, 18).fill(WHITE);
+      // Logo — rounded square with F
+      doc.roundedRect(46, 18, 36, 36, 8).fill(WHITE);
       doc
-        .fontSize(16)
+        .fontSize(20)
         .font('Helvetica-Bold')
         .fillColor(BLUE)
-        .text('F', 57, 27);
+        .text('F', 55, 26);
 
       // Title
       doc
@@ -85,7 +85,7 @@ export class PdfExporter {
       doc.rect(48, metaY, pageWidth, 40).fill(LIGHT_GRAY);
 
       const metaItems = [
-        { label: 'Period', value: `${meta.startDate} → ${meta.endDate}` },
+        { label: 'Period', value: `${meta.startDate} to ${meta.endDate}` },
         { label: 'Records', value: rows.length.toLocaleString() },
         { label: 'Total Cost', value: this.formatCurrency(rows.reduce((s, r) => s + r.amount, 0), rows[0]?.currency ?? 'INR') },
       ];
@@ -178,7 +178,7 @@ export class PdfExporter {
         doc.rect(48, ty - 2, pageWidth, 16).fill(rowBg);
 
         cx = 56;
-        const cells = [row.date, row.account, row.service, row.region || '—', this.formatCurrency(row.amount, row.currency)];
+        const cells = [row.date, row.account, row.service, row.region || '-', this.formatCurrency(row.amount, row.currency)];
         cells.forEach((cell, ci) => {
           const isAmount = ci === 4;
           doc
@@ -213,7 +213,7 @@ export class PdfExporter {
   }
 
   private formatCurrency(amount: number, currency: string): string {
-    const symbol = currency === 'INR' ? '₹' : '$';
-    return `${symbol}${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const prefix = currency === 'INR' ? 'Rs.' : '$';
+    return `${prefix} ${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 }
