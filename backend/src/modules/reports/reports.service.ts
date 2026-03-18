@@ -115,12 +115,33 @@ export class ReportsService {
   async findOne(id: string, organizationId: string) {
     const report = await this.prisma.report.findFirst({
       where: { id, organizationId },
+      include: { organization: { select: { name: true } } },
     });
     if (!report) throw new NotFoundException('Report not found');
     if (report.expiresAt && report.expiresAt < new Date()) {
       throw new NotFoundException('Report has expired');
     }
     return report;
+  }
+
+  async streamReport(id: string, organizationId: string): Promise<{ buffer: Buffer; mimeType: string; filename: string }> {
+    const report = await this.findOne(id, organizationId);
+    const params = report.parameters as unknown as ReportParameters;
+    const data = await this.fetchReportData(organizationId, params);
+
+    if (report.format === ExportFormat.PDF) {
+      const buffer = await this.pdfExporter.export(data, {
+        reportName: report.name,
+        organizationName: report.organization?.name,
+        startDate: params.startDate,
+        endDate: params.endDate,
+        generatedAt: new Date(),
+      });
+      return { buffer, mimeType: 'application/pdf', filename: `${report.name}.pdf` };
+    }
+
+    const csv = this.csvExporter.export(data);
+    return { buffer: Buffer.from(csv, 'utf8'), mimeType: 'text/csv', filename: `${report.name}.csv` };
   }
 
   private async uploadToStorage(

@@ -212,7 +212,7 @@ export default function ReportsPage() {
                   {statusLabel(report.status)}
                 </div>
 
-                {report.status === 'SUCCESS' && report.fileUrl && (
+                {report.status === 'SUCCESS' && (
                   <a
                     href={`/api/v1/reports/${report.id}/download`}
                     className="flex items-center gap-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 px-3 py-1.5 rounded-md text-xs font-medium"
