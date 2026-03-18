@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
@@ -52,7 +52,7 @@ interface MeResponse {
 
 interface InviteInfo { email: string; role: string; organizationName: string }
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const inviteToken = searchParams.get('invite');
@@ -82,10 +82,8 @@ export default function RegisterPage() {
   const onSubmit = async (data: RegisterForm) => {
     setError(null);
     try {
-      // Backend sets httpOnly cookies — no tokens in response body
       await api.post('/auth/register', data);
 
-      // If registering via invite, accept the invite to join the org
       if (inviteToken) {
         try { await api.post(`/auth/accept-invite/${inviteToken}`); } catch { /* non-fatal */ }
       }
@@ -100,7 +98,6 @@ export default function RegisterPage() {
         role: membership.role,
       });
 
-      // Redirect to email verification — OTP was sent on register
       router.push('/verify-email');
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string | string[] } } };
@@ -109,6 +106,138 @@ export default function RegisterPage() {
     }
   };
 
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5 }}
+      className="w-full max-w-sm"
+    >
+      {/* Mobile logo */}
+      <Link href="/" className="lg:hidden flex items-center gap-2 mb-8">
+        <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center">
+          <Zap className="h-3.5 w-3.5 text-white" />
+        </div>
+        <span className="text-lg font-bold text-stone-900">Flareo</span>
+      </Link>
+
+      <h1 className="font-serif text-3xl font-bold text-stone-900 mb-2">Create your account</h1>
+      {inviteInfo ? (
+        <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 mb-6">
+          <Users className="h-4 w-4 text-blue-600 flex-shrink-0" />
+          <p className="text-sm text-blue-700">
+            You've been invited to join <strong>{inviteInfo.organizationName}</strong> as a{' '}
+            <strong>{inviteInfo.role.charAt(0) + inviteInfo.role.slice(1).toLowerCase()}</strong>.
+          </p>
+        </div>
+      ) : (
+        <p className="text-stone-500 text-sm mb-8">14-day free trial. No credit card required.</p>
+      )}
+
+      {error && (
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm mb-6"
+        >
+          {error}
+        </motion.div>
+      )}
+
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-sm font-medium text-stone-700 mb-1.5">First name</label>
+            <input
+              {...register('firstName')}
+              placeholder="Jane"
+              className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+            />
+            {errors.firstName && <p className="text-red-500 text-xs mt-1">{errors.firstName.message}</p>}
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-stone-700 mb-1.5">Last name</label>
+            <input
+              {...register('lastName')}
+              placeholder="Doe"
+              className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+            />
+            {errors.lastName && <p className="text-red-500 text-xs mt-1">{errors.lastName.message}</p>}
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-stone-700 mb-1.5">Company name</label>
+          <input
+            {...register('organizationName')}
+            placeholder="Acme Inc."
+            className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+          />
+          {errors.organizationName && <p className="text-red-500 text-xs mt-1">{errors.organizationName.message}</p>}
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-stone-700 mb-1.5">Email</label>
+          <input
+            {...register('email')}
+            type="email"
+            placeholder="you@company.com"
+            autoComplete="off"
+            className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+          />
+          {errors.email && <p className="text-red-500 text-xs mt-1">{errors.email.message}</p>}
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-stone-700 mb-1.5">Password</label>
+          <input
+            {...register('password')}
+            type="password"
+            placeholder="Min. 10 chars with upper, number, symbol"
+            autoComplete="off"
+            onChange={e => { setPwValue(e.target.value); register('password').onChange(e); }}
+            className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+          />
+          {pwValue && (() => {
+            const s = passwordStrength(pwValue);
+            return (
+              <div className="mt-2">
+                <div className="flex gap-1 mb-1">
+                  {[1,2,3,4,5].map(i => (
+                    <div key={i} className={`h-1 flex-1 rounded-full transition-all ${i <= s.score ? s.color : 'bg-stone-200'}`} />
+                  ))}
+                </div>
+                {s.label && <p className="text-xs text-stone-500">{s.label}</p>}
+              </div>
+            );
+          })()}
+          {errors.password && <p className="text-red-500 text-xs mt-1">{errors.password.message}</p>}
+        </div>
+
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="w-full flex items-center justify-center gap-2 bg-stone-900 text-white font-semibold py-3 rounded-xl hover:bg-stone-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+        >
+          {isSubmitting ? (
+            <span className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+          ) : (
+            <>Create free account <ArrowRight className="h-4 w-4" /></>
+          )}
+        </button>
+      </form>
+
+      <p className="text-center text-sm text-stone-500 mt-6">
+        Already have an account?{' '}
+        <Link href="/login" className="text-blue-600 font-semibold hover:text-blue-700">
+          Sign in
+        </Link>
+      </p>
+    </motion.div>
+  );
+}
+
+export default function RegisterPage() {
   return (
     <div className="relative min-h-screen bg-[#FAFAF7] flex">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70" />
@@ -153,133 +282,9 @@ export default function RegisterPage() {
 
       {/* Right panel */}
       <div className="relative flex-1 flex items-center justify-center p-8">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="w-full max-w-sm"
-        >
-          {/* Mobile logo */}
-          <Link href="/" className="lg:hidden flex items-center gap-2 mb-8">
-            <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center">
-              <Zap className="h-3.5 w-3.5 text-white" />
-            </div>
-            <span className="text-lg font-bold text-stone-900">Flareo</span>
-          </Link>
-
-          <h1 className="font-serif text-3xl font-bold text-stone-900 mb-2">Create your account</h1>
-          {inviteInfo ? (
-            <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 mb-6">
-              <Users className="h-4 w-4 text-blue-600 flex-shrink-0" />
-              <p className="text-sm text-blue-700">
-                You've been invited to join <strong>{inviteInfo.organizationName}</strong> as a{' '}
-                <strong>{inviteInfo.role.charAt(0) + inviteInfo.role.slice(1).toLowerCase()}</strong>.
-              </p>
-            </div>
-          ) : (
-            <p className="text-stone-500 text-sm mb-8">14-day free trial. No credit card required.</p>
-          )}
-
-          {error && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm mb-6"
-            >
-              {error}
-            </motion.div>
-          )}
-
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-sm font-medium text-stone-700 mb-1.5">First name</label>
-                <input
-                  {...register('firstName')}
-                  placeholder="Jane"
-                  className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                />
-                {errors.firstName && <p className="text-red-500 text-xs mt-1">{errors.firstName.message}</p>}
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-stone-700 mb-1.5">Last name</label>
-                <input
-                  {...register('lastName')}
-                  placeholder="Doe"
-                  className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                />
-                {errors.lastName && <p className="text-red-500 text-xs mt-1">{errors.lastName.message}</p>}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-stone-700 mb-1.5">Company name</label>
-              <input
-                {...register('organizationName')}
-                placeholder="Acme Inc."
-                className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-              />
-              {errors.organizationName && <p className="text-red-500 text-xs mt-1">{errors.organizationName.message}</p>}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-stone-700 mb-1.5">Email</label>
-              <input
-                {...register('email')}
-                type="email"
-                placeholder="you@company.com"
-                autoComplete="off"
-                className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-              />
-              {errors.email && <p className="text-red-500 text-xs mt-1">{errors.email.message}</p>}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-stone-700 mb-1.5">Password</label>
-              <input
-                {...register('password')}
-                type="password"
-                placeholder="Min. 10 chars with upper, number, symbol"
-                autoComplete="off"
-                onChange={e => { setPwValue(e.target.value); register('password').onChange(e); }}
-                className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-              />
-              {pwValue && (() => {
-                const s = passwordStrength(pwValue);
-                return (
-                  <div className="mt-2">
-                    <div className="flex gap-1 mb-1">
-                      {[1,2,3,4,5].map(i => (
-                        <div key={i} className={`h-1 flex-1 rounded-full transition-all ${i <= s.score ? s.color : 'bg-stone-200'}`} />
-                      ))}
-                    </div>
-                    {s.label && <p className="text-xs text-stone-500">{s.label}</p>}
-                  </div>
-                );
-              })()}
-              {errors.password && <p className="text-red-500 text-xs mt-1">{errors.password.message}</p>}
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full flex items-center justify-center gap-2 bg-stone-900 text-white font-semibold py-3 rounded-xl hover:bg-stone-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed mt-2"
-            >
-              {isSubmitting ? (
-                <span className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-              ) : (
-                <>Create free account <ArrowRight className="h-4 w-4" /></>
-              )}
-            </button>
-          </form>
-
-          <p className="text-center text-sm text-stone-500 mt-6">
-            Already have an account?{' '}
-            <Link href="/login" className="text-blue-600 font-semibold hover:text-blue-700">
-              Sign in
-            </Link>
-          </p>
-        </motion.div>
+        <Suspense fallback={<div className="w-full max-w-sm animate-pulse space-y-4"><div className="h-8 bg-stone-200 rounded-xl" /><div className="h-48 bg-stone-200 rounded-xl" /></div>}>
+          <RegisterForm />
+        </Suspense>
       </div>
     </div>
   );
