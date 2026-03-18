@@ -213,13 +213,22 @@ export default function ReportsPage() {
                 </div>
 
                 {report.status === 'SUCCESS' && (
-                  <a
-                    href={`/api/v1/reports/${report.id}/download`}
+                  <button
+                    onClick={async () => {
+                      const res = await api.get(`/reports/${report.id}/download`, { responseType: 'blob' });
+                      const ext = report.format === 'PDF' ? 'pdf' : 'csv';
+                      const url = URL.createObjectURL(new Blob([res.data]));
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `${report.name}.${ext}`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
                     className="flex items-center gap-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 px-3 py-1.5 rounded-md text-xs font-medium"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Download {report.format}
-                  </a>
+                  </button>
                 )}
               </div>
             </div>
