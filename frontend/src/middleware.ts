@@ -11,13 +11,22 @@ const PROTECTED_PREFIXES = [
   '/onboarding',
 ];
 
+function isTokenExpired(token: string): boolean {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]!)) as { exp?: number };
+    return typeof payload.exp === 'number' && payload.exp * 1000 < Date.now();
+  } catch {
+    return true; // malformed token → treat as expired
+  }
+}
+
 export function middleware(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
 
   const isProtected = PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
   if (isProtected) {
     const token = request.cookies.get('accessToken')?.value;
-    if (!token) {
+    if (!token || isTokenExpired(token)) {
       return NextResponse.redirect(new URL('/login', request.url));
     }
   }
