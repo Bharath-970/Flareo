@@ -1,4 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RecommendationStatus, RecommendationType } from '@flareo/shared';
 import { subDays } from 'date-fns';
@@ -8,7 +9,10 @@ import Decimal from 'decimal.js';
 export class RecommendationsService {
   private readonly logger = new Logger(RecommendationsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
 
   async generateRecommendations(cloudAccountId: string): Promise<number> {
     let generated = 0;
@@ -120,7 +124,7 @@ export class RecommendationsService {
 
         if (!existing) {
           const monthlySavings = dailyAvg * 30;
-          await this.prisma.recommendation.create({
+          const recommendation = await this.prisma.recommendation.create({
             data: {
               cloudAccountId,
               type: RecommendationType.IDLE_RESOURCE,
@@ -133,6 +137,7 @@ export class RecommendationsService {
               priority: 2,
             },
           });
+          this.eventEmitter.emit('recommendation.idle.created', { recommendation });
           count++;
         }
       }

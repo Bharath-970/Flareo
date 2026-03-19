@@ -53,3 +53,4 @@ backend/prisma/migrations/*.sql.bak
 uploads/
 generated/
 .env.example
+backend/scripts/

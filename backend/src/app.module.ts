@@ -4,6 +4,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import { APP_GUARD } from '@nestjs/core';
 import { SentryModule } from '@sentry/nestjs/setup';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 
 import { appConfig, appConfigSchema } from './config/app.config';
 import { databaseConfig, databaseConfigSchema } from './config/database.config';
@@ -27,6 +28,7 @@ import { BudgetsModule } from './modules/budgets/budgets.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { CloudActionsModule } from './modules/cloud-actions/cloud-actions.module';
 import { AuditLogModule } from './common/services/audit-log.module';
 
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
@@ -72,6 +74,9 @@ import * as Joi from 'joi';
     // ─── Cron Scheduling ──────────────────────────────────────────────────
     ScheduleModule.forRoot(),
 
+    // ─── Event Emitter ────────────────────────────────────────────────────
+    EventEmitterModule.forRoot(),
+
     // ─── Sentry ───────────────────────────────────────────────────────────
     SentryModule.forRoot(),
 
@@ -88,6 +93,7 @@ import * as Joi from 'joi';
     CostSyncModule,
     AnalyticsModule,
     RecommendationsModule,
+    CloudActionsModule,
     BudgetsModule,
     NotificationsModule,
     BillingModule,

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AnomalySeverity = exports.ExportFormat = exports.PlanTier = exports.SubscriptionStatus = exports.AlertThresholdType = exports.BudgetPeriod = exports.RecommendationStatus = exports.RecommendationType = exports.SyncStatus = exports.AccountStatus = exports.CloudProvider = exports.Role = void 0;
+exports.NotificationType = exports.CloudActionStatus = exports.CloudActionType = exports.AnomalySeverity = exports.ExportFormat = exports.PlanTier = exports.SubscriptionStatus = exports.AlertThresholdType = exports.BudgetPeriod = exports.RecommendationStatus = exports.RecommendationType = exports.SyncStatus = exports.AccountStatus = exports.CloudProvider = exports.Role = void 0;
 var Role;
 (function (Role) {
     Role["ADMIN"] = "ADMIN";
@@ -85,4 +85,30 @@ var AnomalySeverity;
     AnomalySeverity["HIGH"] = "HIGH";
     AnomalySeverity["CRITICAL"] = "CRITICAL";
 })(AnomalySeverity || (exports.AnomalySeverity = AnomalySeverity = {}));
+var CloudActionType;
+(function (CloudActionType) {
+    CloudActionType["STOP_EC2_INSTANCE"] = "STOP_EC2_INSTANCE";
+    CloudActionType["RELEASE_ELASTIC_IP"] = "RELEASE_ELASTIC_IP";
+    CloudActionType["STOP_GCP_COMPUTE"] = "STOP_GCP_COMPUTE";
+    CloudActionType["DELETE_EBS_VOLUME"] = "DELETE_EBS_VOLUME";
+    CloudActionType["DELETE_GCS_DISK"] = "DELETE_GCS_DISK";
+})(CloudActionType || (exports.CloudActionType = CloudActionType = {}));
+var CloudActionStatus;
+(function (CloudActionStatus) {
+    CloudActionStatus["PENDING"] = "PENDING";
+    CloudActionStatus["APPROVED"] = "APPROVED";
+    CloudActionStatus["IGNORED"] = "IGNORED";
+    CloudActionStatus["SNOOZED"] = "SNOOZED";
+    CloudActionStatus["EXECUTING"] = "EXECUTING";
+    CloudActionStatus["EXECUTED"] = "EXECUTED";
+    CloudActionStatus["FAILED"] = "FAILED";
+})(CloudActionStatus || (exports.CloudActionStatus = CloudActionStatus = {}));
+var NotificationType;
+(function (NotificationType) {
+    NotificationType["CLOUD_ACTION_PENDING"] = "CLOUD_ACTION_PENDING";
+    NotificationType["CLOUD_ACTION_EXECUTED"] = "CLOUD_ACTION_EXECUTED";
+    NotificationType["CLOUD_ACTION_FAILED"] = "CLOUD_ACTION_FAILED";
+    NotificationType["ANOMALY_DETECTED"] = "ANOMALY_DETECTED";
+    NotificationType["BUDGET_BREACHED"] = "BUDGET_BREACHED";
+})(NotificationType || (exports.NotificationType = NotificationType = {}));
 //# sourceMappingURL=enums.js.map

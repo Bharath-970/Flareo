@@ -94,6 +94,32 @@ enum AnomalySeverity {
   CRITICAL
 }
 
+enum CloudActionType {
+  STOP_EC2_INSTANCE
+  RELEASE_ELASTIC_IP
+  STOP_GCP_COMPUTE
+  DELETE_EBS_VOLUME
+  DELETE_GCS_DISK
+}
+
+enum CloudActionStatus {
+  PENDING
+  APPROVED
+  IGNORED
+  SNOOZED
+  EXECUTING
+  EXECUTED
+  FAILED
+}
+
+enum NotificationType {
+  CLOUD_ACTION_PENDING
+  CLOUD_ACTION_EXECUTED
+  CLOUD_ACTION_FAILED
+  ANOMALY_DETECTED
+  BUDGET_BREACHED
+}
+
 // ─── Users & Auth ────────────────────────────────────────────────────────────
 
 model User {
@@ -158,6 +184,7 @@ model Organization {
   subscription  Subscription?
   auditLogs     AuditLog[]
   alerts        Alert[]
+  notifications Notification[]
 
   @@map("organizations")
 }
@@ -203,6 +230,7 @@ model CloudAccount {
   recommendations Recommendation[]
   dailySummaries  DailyCostSummary[]
   anomalies       CostAnomaly[]
+  cloudActions    CloudAction[]
 
   @@index([organizationId])
   @@index([provider])
@@ -321,10 +349,61 @@ model Recommendation {
   dismissedBy             String?              @map("dismissed_by") @db.Uuid
 
   cloudAccount CloudAccount @relation(fields: [cloudAccountId], references: [id], onDelete: Cascade)
+  cloudActions CloudAction[]
 
   @@index([cloudAccountId, status])
   @@index([type])
   @@map("recommendations")
+}
+
+// ─── Cloud Actions ────────────────────────────────────────────────────────────
+
+model CloudAction {
+  id               String            @id @default(uuid()) @db.Uuid
+  cloudAccountId   String            @map("cloud_account_id") @db.Uuid
+  recommendationId String?           @map("recommendation_id") @db.Uuid
+  type             CloudActionType
+  status           CloudActionStatus @default(PENDING)
+  resourceId       String            @map("resource_id")
+  resourceType     String            @map("resource_type")
+  region           String?
+  isIrreversible   Boolean           @default(false) @map("is_irreversible")
+  estimatedSavings Decimal           @map("estimated_savings") @db.Decimal(14, 6)
+  metadata         Json?
+  approvedBy       String?           @map("approved_by") @db.Uuid
+  approvedAt       DateTime?         @map("approved_at")
+  executedAt       DateTime?         @map("executed_at")
+  snoozedUntil     DateTime?         @map("snoozed_until")
+  errorMessage     String?           @map("error_message")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  cloudAccount   CloudAccount    @relation(fields: [cloudAccountId], references: [id], onDelete: Cascade)
+  recommendation Recommendation? @relation(fields: [recommendationId], references: [id], onDelete: SetNull)
+  notifications  Notification[]
+
+  @@index([cloudAccountId, status])
+  @@index([status, snoozedUntil])
+  @@map("cloud_actions")
+}
+
+// ─── In-App Notifications ─────────────────────────────────────────────────────
+
+model Notification {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  type           NotificationType
+  title          String
+  body           String
+  isRead         Boolean          @default(false) @map("is_read")
+  cloudActionId  String?          @map("cloud_action_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  cloudAction  CloudAction?  @relation(fields: [cloudActionId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, isRead])
+  @@map("notifications")
 }
 
 // ─── Budgets & Alerts ────────────────────────────────────────────────────────

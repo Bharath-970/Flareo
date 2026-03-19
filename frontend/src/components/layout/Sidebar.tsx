@@ -25,6 +25,7 @@ const navItems = [
   { href: '/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/cloud-accounts', label: 'Cloud Accounts', icon: Cloud },
   { href: '/recommendations', label: 'Recommendations', icon: Lightbulb },
+  { href: '/actions', label: 'Actions', icon: Zap },
   { href: '/budgets', label: 'Budgets', icon: Target },
   { href: '/reports', label: 'Reports', icon: FileText },
 ];
