@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { motion, useInView, useScroll, useTransform, AnimatePresence } from 'framer-motion';
+import { motion, useInView, useScroll, useTransform, AnimatePresence, useMotionValue, useAnimationFrame } from 'framer-motion';
 import {
   ArrowRight, BarChart3, Cloud, Zap, TrendingDown,
   Bell, FileText, ChevronDown, Check, Menu, X, ShieldCheck,
@@ -132,6 +132,128 @@ function Navbar() {
   );
 }
 
+/* ─── Feature Carousel ───────────────────────────────────────────────── */
+const CAROUSEL_ITEMS = [
+  { icon: BarChart3,   label: 'Real-time cost analytics',       color: 'bg-blue-50 text-blue-600 border-blue-100' },
+  { icon: TrendingDown,label: 'AI-powered 30-day forecasting',  color: 'bg-violet-50 text-violet-600 border-violet-100' },
+  { icon: Bell,        label: 'Anomaly detection & alerts',     color: 'bg-orange-50 text-orange-600 border-orange-100' },
+  { icon: Cloud,       label: 'Smart savings recommendations',  color: 'bg-green-50 text-green-600 border-green-100' },
+  { icon: FileText,    label: 'Budget guardrails',              color: 'bg-red-50 text-red-600 border-red-100' },
+  { icon: ShieldCheck, label: 'Bank-grade AES-256 encryption',  color: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
+  { icon: BarChart3,   label: 'Multi-cloud unified dashboard',  color: 'bg-sky-50 text-sky-600 border-sky-100' },
+  { icon: TrendingDown,label: 'Reserved instance savings',      color: 'bg-pink-50 text-pink-600 border-pink-100' },
+  { icon: Bell,        label: 'Slack & email notifications',    color: 'bg-amber-50 text-amber-600 border-amber-100' },
+];
+
+function FeatureCarousel() {
+  const repeated = [...CAROUSEL_ITEMS, ...CAROUSEL_ITEMS, ...CAROUSEL_ITEMS];
+  const trackRef = useRef<HTMLDivElement>(null);
+  const x = useMotionValue(0);
+  const isDragging = useRef(false);
+  const lastPointerX = useRef(0);
+  const velocity = useRef(0);       // px/ms — updated every pointer move
+  const isCoasting = useRef(false); // true while inertia is decelerating
+  const singleSetWidth = useRef(0);
+
+  useEffect(() => {
+    if (trackRef.current) {
+      singleSetWidth.current = trackRef.current.scrollWidth / 3;
+    }
+  }, []);
+
+  const wrap = (val: number) => {
+    if (singleSetWidth.current === 0) return val;
+    let v = val;
+    while (v > 0) v -= singleSetWidth.current;
+    while (v <= -singleSetWidth.current) v += singleSetWidth.current;
+    return v;
+  };
+
+  useAnimationFrame((_, delta) => {
+    if (singleSetWidth.current === 0) return;
+
+    if (isDragging.current) return; // pointer events own x during drag
+
+    if (isCoasting.current) {
+      // Decay velocity exponentially (~0.94 per 16ms frame)
+      velocity.current *= Math.pow(0.94, delta / 16);
+      const next = wrap(x.get() + velocity.current * delta);
+      x.set(next);
+      // Hand back to auto-scroll once inertia is negligible
+      if (Math.abs(velocity.current) < 0.01) {
+        velocity.current = 0;
+        isCoasting.current = false;
+      }
+      return;
+    }
+
+    // Auto-scroll
+    const next = wrap(x.get() - delta * 0.045);
+    x.set(next);
+  });
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    isDragging.current = true;
+    isCoasting.current = false;
+    velocity.current = 0;
+    lastPointerX.current = e.clientX;
+    (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!isDragging.current) return;
+    const dx = e.clientX - lastPointerX.current;
+    lastPointerX.current = e.clientX;
+    // Running average velocity in px/ms (16ms assumed frame)
+    velocity.current = velocity.current * 0.6 + (dx / 16) * 0.4;
+    x.set(wrap(x.get() + dx));
+  };
+
+  const onPointerUp = () => {
+    if (!isDragging.current) return;
+    isDragging.current = false;
+    // Only coast if there's meaningful velocity
+    if (Math.abs(velocity.current) > 0.05) {
+      isCoasting.current = true;
+    } else {
+      velocity.current = 0;
+    }
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ delay: 0.9 }}
+      className="w-full overflow-hidden mt-8 mb-1"
+      style={{
+        WebkitMaskImage: 'linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%)',
+        maskImage: 'linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%)',
+      }}
+    >
+      <motion.div
+        ref={trackRef}
+        style={{ x }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        className="flex items-center gap-3 w-max cursor-grab active:cursor-grabbing select-none py-1"
+      >
+        {repeated.map((item, i) => (
+          <div
+            key={i}
+            className={`flex items-center gap-2 px-4 py-2 rounded-full border whitespace-nowrap text-xs font-semibold ${item.color}`}
+          >
+            <item.icon className="h-3.5 w-3.5 flex-shrink-0" />
+            <span>{item.label}</span>
+          </div>
+        ))}
+      </motion.div>
+    </motion.div>
+  );
+}
+
 /* ─── Hero ───────────────────────────────────────────────────────────── */
 function Hero() {
   const { scrollY } = useScroll();
@@ -198,6 +320,8 @@ function Hero() {
           No credit card required · Setup in 5 minutes
         </motion.p>
 
+        <FeatureCarousel />
+
         {/* Dashboard mockup */}
         <motion.div
           initial={{ opacity: 0, y: 56 }}
@@ -212,14 +336,23 @@ function Hero() {
               <div className="h-2.5 w-2.5 rounded-full bg-red-400" />
               <div className="h-2.5 w-2.5 rounded-full bg-yellow-400" />
               <div className="h-2.5 w-2.5 rounded-full bg-green-400" />
-              <div className="ml-4 h-5 bg-stone-200 rounded w-48" />
+              <div className="ml-4 flex items-center gap-1.5 bg-stone-100 rounded px-3 h-5 w-48">
+                <div className="h-1.5 w-1.5 rounded-full bg-stone-400" />
+                <span className="text-[9px] text-stone-400 font-medium tracking-wide">app.flareo.in/dashboard</span>
+              </div>
             </div>
             <div className="flex">
               {/* Sidebar */}
               <div className="w-40 bg-stone-50 border-r border-stone-100 p-2.5 space-y-1 flex-shrink-0">
-                {['Dashboard', 'Analytics', 'Accounts', 'Budgets', 'Reports'].map((item, i) => (
-                  <div key={item} className={`h-7 rounded-lg flex items-center px-2 ${i === 0 ? 'bg-blue-600' : ''}`}>
-                    <div className={`h-2 rounded ${i === 0 ? 'bg-white/60 w-16' : 'bg-stone-200 w-12'}`} />
+                {[
+                  { label: 'Dashboard',  active: true },
+                  { label: 'Analytics',  active: false },
+                  { label: 'Accounts',   active: false },
+                  { label: 'Budgets',    active: false },
+                  { label: 'Reports',    active: false },
+                ].map(item => (
+                  <div key={item.label} className={`h-7 rounded-lg flex items-center px-2.5 ${item.active ? 'bg-blue-600' : ''}`}>
+                    <span className={`text-[10px] font-semibold ${item.active ? 'text-white' : 'text-stone-400'}`}>{item.label}</span>
                   </div>
                 ))}
               </div>
@@ -227,12 +360,12 @@ function Hero() {
               <div className="flex-1 p-4 min-w-0">
                 <div className="grid grid-cols-3 gap-3 mb-4">
                   {[
-                    { label: 'Total Spend', v: '$24,830', accent: 'border-blue-100 bg-blue-50' },
-                    { label: 'Saved', v: '$4,200', accent: 'border-green-100 bg-green-50' },
-                    { label: 'Anomalies', v: '3', accent: 'border-orange-100 bg-orange-50' },
+                    { label: 'Total Spend', v: '$24,830', accent: 'border-blue-100 bg-blue-50', labelColor: 'text-blue-400' },
+                    { label: 'Saved',       v: '$4,200',  accent: 'border-green-100 bg-green-50', labelColor: 'text-green-400' },
+                    { label: 'Anomalies',   v: '3',       accent: 'border-orange-100 bg-orange-50', labelColor: 'text-orange-400' },
                   ].map(c => (
                     <div key={c.label} className={`${c.accent} border rounded-xl p-3`}>
-                      <div className="h-2 bg-stone-200 rounded w-14 mb-2" />
+                      <p className={`text-[9px] font-semibold uppercase tracking-wide mb-1.5 ${c.labelColor}`}>{c.label}</p>
                       <div className="text-sm font-bold text-stone-800">{c.v}</div>
                     </div>
                   ))}

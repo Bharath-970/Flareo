@@ -19,10 +19,10 @@ export default function ContactPage() {
   };
 
   const channels = [
-    { icon: Mail, label: 'General enquiries', value: 'hello@flareo.in', href: 'mailto:hello@flareo.in' },
-    { icon: Mail, label: 'Billing & payments', value: 'billing@flareo.in', href: 'mailto:billing@flareo.in' },
-    { icon: Mail, label: 'Security issues', value: 'security@flareo.in', href: 'mailto:security@flareo.in' },
-    { icon: MessageSquare, label: 'Enterprise sales', value: 'sales@flareo.in', href: 'mailto:sales@flareo.in' },
+    { icon: Mail,           label: 'General enquiries', value: 'hello@flareo.in',    href: 'mailto:hello@flareo.in' },
+    { icon: Mail,           label: 'Billing & payments', value: 'billing@flareo.in', href: 'mailto:billing@flareo.in' },
+    { icon: Mail,           label: 'Security issues',    value: 'security@flareo.in',href: 'mailto:security@flareo.in' },
+    { icon: MessageSquare,  label: 'Enterprise sales',   value: 'sales@flareo.in',   href: 'mailto:sales@flareo.in' },
   ];
 
   return (

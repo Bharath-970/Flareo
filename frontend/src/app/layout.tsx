@@ -6,6 +6,11 @@ import { Providers } from '../providers';
 export const metadata: Metadata = {
   title: 'Flareo - Cloud Cost Intelligence',
   description: 'Unify, analyze, and optimize your cloud spending across AWS, GCP, Azure, and DigitalOcean with AI-powered insights.',
+  icons: {
+    icon: '/favicon.svg',
+    shortcut: '/favicon.svg',
+    apple: '/favicon.svg',
+  },
 };
 
 export default function RootLayout({
