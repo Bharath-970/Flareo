@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import { APP_GUARD } from '@nestjs/core';
+import { SentryModule } from '@sentry/nestjs/setup';
 
 import { appConfig, appConfigSchema } from './config/app.config';
 import { databaseConfig, databaseConfigSchema } from './config/database.config';
@@ -70,6 +71,9 @@ import * as Joi from 'joi';
 
     // ─── Cron Scheduling ──────────────────────────────────────────────────
     ScheduleModule.forRoot(),
+
+    // ─── Sentry ───────────────────────────────────────────────────────────
+    SentryModule.forRoot(),
 
     // ─── Infrastructure ───────────────────────────────────────────────────
     PrismaModule,
