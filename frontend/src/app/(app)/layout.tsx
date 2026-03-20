@@ -2,13 +2,12 @@ import React from 'react';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { AuthHydrator } from '@/components/AuthHydrator';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
+import { TwinkleCanvas } from '@/components/ui/TwinkleCanvas';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative flex min-h-screen bg-[#FAFAF7]">
       <AuthHydrator />
-      {/* Dot grid */}
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle,#c8c4bc_1px,transparent_1px)] bg-[size:36px_36px] opacity-30" />
       <Sidebar />
       <main className="relative flex-1 overflow-auto">
         {/* Top bar with notification bell */}
@@ -19,6 +18,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {children}
         </div>
       </main>
+      {/* Twinkling star grid — rendered last so it sits above the bg but below content */}
+      <TwinkleCanvas />
     </div>
   );
 }

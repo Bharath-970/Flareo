@@ -2,13 +2,18 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { motion, useInView, useScroll, useTransform, AnimatePresence, useMotionValue, useAnimationFrame } from 'framer-motion';
+import { motion, useInView, useScroll, useTransform, AnimatePresence, useMotionValue, useAnimationFrame, useSpring } from 'framer-motion';
 import {
   ArrowRight, BarChart3, Cloud, Zap, TrendingDown,
   Bell, FileText, ChevronDown, Check, Menu, X, ShieldCheck,
   Lock, Cookie, Key, CheckCircle2,
 } from 'lucide-react';
-import { ScrollStory } from '@/components/ScrollStory';
+import dynamic from 'next/dynamic';
+
+const ScrollStory = dynamic(() => import('@/components/ScrollStory').then(m => m.ScrollStory), {
+  ssr: false,
+  loading: () => <div className="h-[600px] bg-stone-50 rounded-3xl animate-pulse" />,
+});
 
 /* ─── Scroll-triggered helpers ──────────────────────────────────────── */
 function FadeUp({ children, delay = 0, className = '' }: {
@@ -78,12 +83,16 @@ function Navbar() {
 
         {/* Center — nav links (always true-centered) */}
         <div className="hidden md:flex items-center justify-center gap-8">
-          {[['Features', '#features'], ['Pricing', '#pricing'], ['About', '#about']].map(([label, href]) => (
+          {[['Features', '#features'], ['About', '#about']].map(([label, href]) => (
             <a key={label} href={href}
               className="text-sm font-medium text-stone-500 hover:text-stone-900 transition-colors">
               {label}
             </a>
           ))}
+          <Link href="/pricing"
+            className="text-sm font-medium text-stone-500 hover:text-stone-900 transition-colors">
+            Pricing
+          </Link>
         </div>
 
         {/* Right — auth buttons */}
@@ -112,7 +121,7 @@ function Navbar() {
             transition={{ duration: 0.2 }}
             className="md:hidden bg-white border-t border-stone-100 px-6 pb-5 space-y-1"
           >
-            {[['Features', '#features'], ['Pricing', '#pricing'], ['About', '#about']].map(([label, href]) => (
+            {[['Features', '#features'], ['Pricing', '/pricing'], ['About', '#about']].map(([label, href]) => (
               <a key={label} href={href} onClick={() => setMenuOpen(false)}
                 className="block py-2.5 text-sm font-medium text-stone-700">{label}</a>
             ))}
@@ -143,6 +152,9 @@ const CAROUSEL_ITEMS = [
   { icon: BarChart3,   label: 'Multi-cloud unified dashboard',  color: 'bg-sky-50 text-sky-600 border-sky-100' },
   { icon: TrendingDown,label: 'Reserved instance savings',      color: 'bg-pink-50 text-pink-600 border-pink-100' },
   { icon: Bell,        label: 'Slack & email notifications',    color: 'bg-amber-50 text-amber-600 border-amber-100' },
+  { icon: FileText,    label: 'CSV · XLSX · PDF cost reports',  color: 'bg-indigo-50 text-indigo-600 border-indigo-100' },
+  { icon: ShieldCheck, label: 'Full audit log & compliance',    color: 'bg-teal-50 text-teal-600 border-teal-100' },
+  { icon: Cloud,       label: 'Autonomous cost actions',        color: 'bg-lime-50 text-lime-600 border-lime-100' },
 ];
 
 function FeatureCarousel() {
@@ -254,24 +266,326 @@ function FeatureCarousel() {
   );
 }
 
-/* ─── Hero ───────────────────────────────────────────────────────────── */
-function Hero() {
-  const { scrollY } = useScroll();
-  const heroY = useTransform(scrollY, [0, 600], [0, -60]);
-  const heroOpacity = useTransform(scrollY, [0, 500], [1, 0]);
+/* ─── Cloud Blob (soft atmospheric CSS cloud) ────────────────────────── */
+function CloudBlob({ width, height }: { width: number; height: number }) {
+  return (
+    <div style={{ width, height, position: 'relative' }}>
+      {/* Wide flat base */}
+      <div style={{
+        position: 'absolute',
+        left: '4%', right: '4%', bottom: 0, height: '48%',
+        borderRadius: '50%',
+        background: 'radial-gradient(ellipse 100% 100% at 50% 85%, rgba(255,255,255,0.82) 0%, rgba(245,248,255,0.45) 55%, transparent 82%)',
+        filter: 'blur(22px)',
+      }} />
+      {/* Left puff */}
+      <div style={{
+        position: 'absolute',
+        left: '4%', right: '58%', top: '8%', bottom: '22%',
+        borderRadius: '50%',
+        background: 'radial-gradient(ellipse, rgba(255,255,255,0.88) 0%, rgba(242,246,255,0.52) 52%, transparent 80%)',
+        filter: 'blur(16px)',
+      }} />
+      {/* Center tallest puff */}
+      <div style={{
+        position: 'absolute',
+        left: '26%', right: '26%', top: 0, bottom: '18%',
+        borderRadius: '50%',
+        background: 'radial-gradient(ellipse, rgba(255,255,255,0.94) 0%, rgba(245,249,255,0.65) 48%, transparent 78%)',
+        filter: 'blur(14px)',
+      }} />
+      {/* Right puff */}
+      <div style={{
+        position: 'absolute',
+        left: '55%', right: '5%', top: '12%', bottom: '20%',
+        borderRadius: '50%',
+        background: 'radial-gradient(ellipse, rgba(255,255,255,0.86) 0%, rgba(240,246,255,0.50) 52%, transparent 80%)',
+        filter: 'blur(18px)',
+      }} />
+      {/* Outer halo */}
+      <div style={{
+        position: 'absolute',
+        inset: '-8%',
+        borderRadius: '40%',
+        background: 'radial-gradient(ellipse 85% 70% at 50% 60%, rgba(255,255,255,0.18) 0%, transparent 72%)',
+        filter: 'blur(32px)',
+      }} />
+    </div>
+  );
+}
+
+/* ─── Cloud Layer (background drifting cloud) ────────────────────────── */
+function CloudLayer({ springX, springY, parallax, opacity, width, height, top, left, right, driftDuration, driftDelay, driftDir }: {
+  springX: ReturnType<typeof useSpring>;
+  springY: ReturnType<typeof useSpring>;
+  parallax: number; opacity: number; width: number; height: number;
+  top: string; left?: string; right?: string;
+  driftDuration: number; driftDelay: number; driftDir: 'r' | 'l';
+}) {
+  const px = useTransform(springX, (v: number) => v * parallax * 120);
+  const py = useTransform(springY, (v: number) => v * parallax * 50);
+  return (
+    <motion.div className="absolute pointer-events-none" style={{ top, left, right, opacity, x: px, y: py }}>
+      <div style={{
+        animation: `${driftDir === 'r' ? 'cloudPanR' : 'cloudPanL'} ${driftDuration}s linear infinite`,
+        animationDelay: `${driftDelay}s`,
+      }}>
+        <CloudBlob width={width} height={height} />
+      </div>
+    </motion.div>
+  );
+}
+
+/* ─── Typewriter headline ────────────────────────────────────────────── */
+const PHRASES = ['for the cloud.', 'on idle EC2.', 'on forgotten S3.', 'on orphaned RDS.', 'on unused storage.'];
+
+function TypewriterText() {
+  const [idx, setIdx]           = useState(0);
+  const [displayed, setDisplayed] = useState('');
+  const [phase, setPhase]       = useState<'typing' | 'hold' | 'erasing'>('typing');
+
+  useEffect(() => {
+    const target = PHRASES[idx];
+    if (phase === 'typing') {
+      if (displayed.length < target.length) {
+        const t = setTimeout(() => setDisplayed(target.slice(0, displayed.length + 1)), 55);
+        return () => clearTimeout(t);
+      }
+      const t = setTimeout(() => setPhase('hold'), 2000);
+      return () => clearTimeout(t);
+    }
+    if (phase === 'hold') {
+      const t = setTimeout(() => setPhase('erasing'), 300);
+      return () => clearTimeout(t);
+    }
+    if (phase === 'erasing') {
+      if (displayed.length > 0) {
+        const t = setTimeout(() => setDisplayed(d => d.slice(0, -1)), 30);
+        return () => clearTimeout(t);
+      }
+      setIdx(i => (i + 1) % PHRASES.length);
+      setPhase('typing');
+    }
+  }, [displayed, phase, idx]);
 
   return (
-    <section className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-[#FAFAF7] pt-16">
-      {/* Very subtle dot grid */}
-      <div className="absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70 pointer-events-none" />
+    <span className="italic text-blue-600">
+      {displayed}
+      <span className="opacity-70">|</span>
+    </span>
+  );
+}
+
+/* ─── Savings counter ────────────────────────────────────────────────── */
+const BASE = 4200;
+const TICK_EVERY_MS  = 1800;  // add $1 every 1.8s after initial count
+const LIVE_CAP       = 4800;  // reset back to BASE once it reaches this
+
+function SavingsCounter() {
+  const [value, setValue] = useState(0);
+
+  // Phase 1: count up 0 → BASE in 2s
+  useEffect(() => {
+    const duration = 2000;
+    const start    = Date.now();
+    let raf: number;
+    const tick = () => {
+      const progress = Math.min((Date.now() - start) / duration, 1);
+      const eased    = 1 - Math.pow(1 - progress, 3);
+      setValue(Math.round(eased * BASE));
+      if (progress < 1) { raf = requestAnimationFrame(tick); }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  // Phase 2: keep ticking +$1 every TICK_EVERY_MS to feel live
+  useEffect(() => {
+    const id = setInterval(() => {
+      setValue(v => v >= LIVE_CAP ? BASE : v + 1);
+    }, TICK_EVERY_MS);
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 0.65 }}
+      className="flex items-center justify-center mb-7"
+    >
+      <div className="flex items-center gap-2 bg-green-50 border border-green-100 px-4 py-1.5 rounded-full">
+        <TrendingDown className="h-3.5 w-3.5 text-green-600 flex-shrink-0" />
+        <span className="text-sm font-semibold text-green-700 tabular-nums">
+          ${value.toLocaleString()} avg. saved per customer / month
+        </span>
+        <span className="h-1.5 w-1.5 rounded-full bg-green-400 animate-pulse flex-shrink-0" />
+      </div>
+    </motion.div>
+  );
+}
+
+/* ─── Shooting stars (canvas-based) ─────────────────────────────────── */
+function ShootingStars() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d')!;
+
+    type Star = { x: number; y: number; len: number; speed: number; alpha: number; born: number; life: number };
+    const stars: Star[] = [];
+
+    function resize() {
+      canvas!.width  = canvas!.offsetWidth;
+      canvas!.height = canvas!.offsetHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    function spawn() {
+      const W = canvas!.width, H = canvas!.height;
+      stars.push({
+        x:     W * (0.35 + Math.random() * 0.6),
+        y:     H * (Math.random() * 0.5),
+        len:   160 + Math.random() * 120,
+        speed: 420 + Math.random() * 280,
+        alpha: 0,
+        born:  performance.now(),
+        life:  700 + Math.random() * 500,
+      });
+    }
+
+    // First star quickly, then every 3-8s
+    let nextSpawn = performance.now() + 600 + Math.random() * 1200;
+
+    let rafId: number;
+    function frame(now: number) {
+      const W = canvas!.width, H = canvas!.height;
+      ctx.clearRect(0, 0, W, H);
+
+      if (now >= nextSpawn) {
+        spawn();
+        nextSpawn = now + 3000 + Math.random() * 5000;
+      }
+
+      for (let i = stars.length - 1; i >= 0; i--) {
+        const s = stars[i];
+        const age = now - s.born;
+        if (age > s.life) { stars.splice(i, 1); continue; }
+
+        const progress = age / s.life;
+        // fade in first 15%, hold, fade out last 25%
+        s.alpha = progress < 0.15 ? progress / 0.15
+                : progress > 0.75 ? (1 - progress) / 0.25
+                : 1;
+
+        const dist = s.speed * (age / 1000);
+        const dx = dist * Math.cos((210 * Math.PI) / 180); // 210° = lower-left
+        const dy = dist * Math.sin((210 * Math.PI) / 180);
+        const tailDx = s.len * Math.cos((30 * Math.PI) / 180);
+        const tailDy = s.len * Math.sin((30 * Math.PI) / 180);
+
+        const grd = ctx.createLinearGradient(
+          s.x + dx + tailDx, s.y + dy + tailDy,
+          s.x + dx,          s.y + dy,
+        );
+        grd.addColorStop(0, `rgba(99,102,241,0)`);
+        grd.addColorStop(0.4, `rgba(99,102,241,${(s.alpha * 0.7).toFixed(2)})`);
+        grd.addColorStop(1, `rgba(180,185,255,${(s.alpha * 0.95).toFixed(2)})`);
+
+        ctx.beginPath();
+        ctx.moveTo(s.x + dx + tailDx, s.y + dy + tailDy);
+        ctx.lineTo(s.x + dx, s.y + dy);
+        ctx.strokeStyle = grd;
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // bright head dot
+        ctx.beginPath();
+        ctx.arc(s.x + dx, s.y + dy, 2, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(210,215,255,${(s.alpha * 0.9).toFixed(2)})`;
+        ctx.fill();
+      }
+
+      rafId = requestAnimationFrame(frame);
+    }
+    rafId = requestAnimationFrame(frame);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none z-[6]" />;
+}
+
+
+
+/* ─── Hero ───────────────────────────────────────────────────────────── */
+function Hero() {
+  const heroRef = useRef<HTMLElement>(null);
+  const { scrollY } = useScroll();
+  const heroY       = useTransform(scrollY, [0, 600], [0, -60]);
+  const heroOpacity = useTransform(scrollY, [0, 500], [1, 0]);
+
+  // Mouse tracking for parallax + spotlight
+  const mouseX  = useMotionValue(0);
+  const mouseY  = useMotionValue(0);
+  const springX = useSpring(mouseX, { stiffness: 28, damping: 22 });
+  const springY = useSpring(mouseY, { stiffness: 28, damping: 22 });
+  // E: storm tint fades as user scrolls
+  const stormOpacity = useTransform(scrollY, [0, 380], [1, 0]);
+
+  const onMouseMove = (e: React.MouseEvent<HTMLElement>) => {
+    const r = heroRef.current?.getBoundingClientRect();
+    if (!r) return;
+    mouseX.set((e.clientX - r.left - r.width  / 2) / r.width);
+    mouseY.set((e.clientY - r.top  - r.height / 2) / r.height);
+  };
+
+  return (
+    <section
+      ref={heroRef}
+      onMouseMove={onMouseMove}
+      className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-[#FAFAF7] pt-16"
+    >
+      {/* E: Storm tint — blue-grey overlay that fades on scroll */}
+      <motion.div
+        style={{ opacity: stormOpacity }}
+        className="absolute inset-0 pointer-events-none z-[1]"
+        // background set via style below to avoid Tailwind purge
+        // rgba values: soft blue-grey storm tint, noticeable but not heavy
+      >
+        <div className="absolute inset-0" style={{
+          background: 'linear-gradient(160deg, rgba(100,130,190,0.35) 0%, rgba(140,160,210,0.22) 45%, rgba(180,200,230,0.10) 75%, transparent 100%)',
+        }} />
+      </motion.div>
+
+      {/* A: Drifting parallax cloud layers */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none z-[2]">
+        <CloudLayer springX={springX} springY={springY} parallax={0.02}  opacity={0.55} width={640} height={240} top="2%"  left="-12%"  driftDuration={28} driftDelay={0}   driftDir="r" />
+        <CloudLayer springX={springX} springY={springY} parallax={0.015} opacity={0.45} width={520} height={200} top="8%"  right="-14%" driftDuration={36} driftDelay={-12} driftDir="l" />
+        <CloudLayer springX={springX} springY={springY} parallax={0.03}  opacity={0.50} width={440} height={170} top="58%" left="-12%"  driftDuration={22} driftDelay={-8}  driftDir="r" />
+        <CloudLayer springX={springX} springY={springY} parallax={0.025} opacity={0.42} width={360} height={140} top="64%" right="-8%"  driftDuration={30} driftDelay={-18} driftDir="l" />
+      </div>
+
+      {/* Dot grid */}
+      <div className="absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70 pointer-events-none z-[4]" />
       {/* Fade to bg at bottom */}
-      <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#FAFAF7] to-transparent pointer-events-none" />
+      <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#FAFAF7] to-transparent pointer-events-none z-[4]" />
+
+      {/* Shooting stars */}
+      <ShootingStars />
 
       <motion.div
         style={{ y: heroY, opacity: heroOpacity }}
         className="relative z-10 w-full max-w-4xl mx-auto px-6 text-center"
       >
-        {/* Headline */}
+        {/* Headline with typewriter */}
         <motion.h1
           initial={{ opacity: 0, y: 28 }}
           animate={{ opacity: 1, y: 0 }}
@@ -279,7 +593,7 @@ function Hero() {
           className="font-serif text-5xl sm:text-6xl md:text-7xl font-bold text-stone-900 leading-[1.08] tracking-tight mb-5"
         >
           Stop overpaying<br />
-          <span className="italic text-blue-600">for the cloud.</span>
+          <TypewriterText />
         </motion.h1>
 
         {/* Subtext */}
@@ -287,7 +601,7 @@ function Hero() {
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.65, delay: 0.42 }}
-          className="text-base sm:text-lg text-stone-500 max-w-xl mx-auto leading-relaxed mb-9"
+          className="text-base sm:text-lg text-stone-500 max-w-xl mx-auto leading-relaxed mb-5"
         >
           Flareo unifies your AWS, GCP, Azure & DigitalOcean spend into one intelligent platform —
           with anomaly detection, forecasting, and actionable savings recommendations.
@@ -322,7 +636,7 @@ function Hero() {
 
         <FeatureCarousel />
 
-        {/* Dashboard mockup */}
+        {/* Dashboard mockup — with cloud curtain reveal (D) */}
         <motion.div
           initial={{ opacity: 0, y: 56 }}
           animate={{ opacity: 1, y: 0 }}
@@ -345,11 +659,11 @@ function Hero() {
               {/* Sidebar */}
               <div className="w-40 bg-stone-50 border-r border-stone-100 p-2.5 space-y-1 flex-shrink-0">
                 {[
-                  { label: 'Dashboard',  active: true },
-                  { label: 'Analytics',  active: false },
-                  { label: 'Accounts',   active: false },
-                  { label: 'Budgets',    active: false },
-                  { label: 'Reports',    active: false },
+                  { label: 'Dashboard', active: true },
+                  { label: 'Analytics', active: false },
+                  { label: 'Alerts',    active: false },
+                  { label: 'Budgets',   active: false },
+                  { label: 'Reports',   active: false },
                 ].map(item => (
                   <div key={item.label} className={`h-7 rounded-lg flex items-center px-2.5 ${item.active ? 'bg-blue-600' : ''}`}>
                     <span className={`text-[10px] font-semibold ${item.active ? 'text-white' : 'text-stone-400'}`}>{item.label}</span>
@@ -360,8 +674,8 @@ function Hero() {
               <div className="flex-1 p-4 min-w-0">
                 <div className="grid grid-cols-3 gap-3 mb-4">
                   {[
-                    { label: 'Total Spend', v: '$24,830', accent: 'border-blue-100 bg-blue-50', labelColor: 'text-blue-400' },
-                    { label: 'Saved',       v: '$4,200',  accent: 'border-green-100 bg-green-50', labelColor: 'text-green-400' },
+                    { label: 'Total Spend', v: '$24,830', accent: 'border-blue-100 bg-blue-50',     labelColor: 'text-blue-400' },
+                    { label: 'Saved',       v: '$4,200',  accent: 'border-green-100 bg-green-50',   labelColor: 'text-green-400' },
                     { label: 'Anomalies',   v: '3',       accent: 'border-orange-100 bg-orange-50', labelColor: 'text-orange-400' },
                   ].map(c => (
                     <div key={c.label} className={`${c.accent} border rounded-xl p-3`}>
@@ -377,6 +691,7 @@ function Hero() {
                 </div>
               </div>
             </div>
+
           </div>
         </motion.div>
       </motion.div>
@@ -388,7 +703,7 @@ function Hero() {
         transition={{ delay: 1.6 }}
         className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 text-stone-400 z-10"
       >
-        <span className="text-[11px] font-medium tracking-wide">Scroll</span>
+        <span className="text-[11px] font-medium tracking-wide">Scroll to explore</span>
         <motion.div animate={{ y: [0, 5, 0] }} transition={{ repeat: Infinity, duration: 1.6 }}>
           <ChevronDown className="h-4 w-4" />
         </motion.div>
@@ -709,7 +1024,7 @@ function Stats() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-10 divide-x divide-stone-800">
           {stats.map((stat, i) => (
             <FadeUp key={stat.label} delay={i * 0.08} className="text-center px-6 first:pl-0 last:pr-0">
-              <div className="font-serif text-4xl md:text-5xl font-bold text-white mb-2">{stat.value}</div>
+              <div className="font-serif text-4xl md:text-5xl font-bold text-white mb-2 whitespace-nowrap">{stat.value}</div>
               <div className="text-stone-300 text-sm font-medium mb-1">{stat.label}</div>
               <div className="text-stone-500 text-xs">{stat.sub}</div>
             </FadeUp>
@@ -727,7 +1042,7 @@ const plans = [
     price: '₹8,299',
     usd: '~$99/mo',
     description: 'Perfect for small teams getting started with cost visibility.',
-    features: ['3 cloud accounts', '5 team seats', 'Anomaly detection', 'Budget alerts', 'CSV exports', '30-day history'],
+    features: ['3 cloud accounts', '5 team seats', 'Anomaly detection', 'Budget alerts & guardrails', 'Basic AI recommendations', 'Cost allocation & chargeback', 'CSV exports', '30-day history'],
     cta: 'Start free trial',
     highlighted: false,
   },
@@ -736,7 +1051,7 @@ const plans = [
     price: '₹24,999',
     usd: '~$299/mo',
     description: 'For growing teams that need automation and deeper analytics.',
-    features: ['10 cloud accounts', '20 seats', 'Everything in Starter', 'AI forecasting', 'PDF reports', '12-month history', 'Slack alerts'],
+    features: ['10 cloud accounts', '20 seats', 'Everything in Starter', 'Full AI recommendations', 'AI forecasting', 'CSV · XLSX · PDF reports', 'Autonomous cost actions', 'Slack & email alerts', '12-month history'],
     cta: 'Start free trial',
     highlighted: true,
   },
@@ -745,7 +1060,7 @@ const plans = [
     price: '₹83,299',
     usd: '~$999/mo',
     description: 'For large orgs with complex multi-cloud environments.',
-    features: ['Unlimited accounts', 'Unlimited seats', 'Everything in Pro', 'Custom integrations', 'SSO & SAML', 'Dedicated CSM'],
+    features: ['Unlimited accounts', 'Unlimited seats', 'Everything in Pro', 'Full audit log', 'Custom integrations', 'SSO & SAML', 'Dedicated CSM'],
     cta: 'Contact sales',
     highlighted: false,
   },
@@ -816,6 +1131,11 @@ function Pricing() {
             </FadeUp>
           ))}
         </div>
+        <FadeUp className="text-center mt-10">
+          <Link href="/pricing" className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-blue-700 transition-colors">
+            See full feature comparison <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </FadeUp>
       </div>
     </section>
   );
@@ -913,10 +1233,13 @@ function Footer() {
           <span className="text-white font-bold text-sm">Flareo</span>
         </div>
         {/* Center — links (always true-centered) */}
-        <div className="flex items-center justify-center gap-6">
-          {[['Privacy', '/privacy'], ['Terms', '/terms'], ['Contact', '/contact']].map(([l, href]) => (
-            <Link key={l} href={href} className="text-stone-400 hover:text-white text-sm transition-colors">{l}</Link>
-          ))}
+        <div className="flex flex-col items-center gap-2">
+          <div className="flex items-center gap-6">
+            {[['Privacy', '/privacy'], ['Terms', '/terms'], ['Contact', '/contact']].map(([l, href]) => (
+              <Link key={l} href={href} className="text-stone-400 hover:text-white text-sm transition-colors">{l}</Link>
+            ))}
+          </div>
+          <Link href="/404" className="text-stone-400 hover:text-white text-sm transition-colors">404</Link>
         </div>
         {/* Right — copyright */}
         <p className="text-stone-500 text-xs text-right">© 2026 Flareo. All rights reserved.</p>

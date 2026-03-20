@@ -15,9 +15,10 @@ const nextConfig = {
     serverActions: {
       allowedOrigins: ['localhost:3001'],
     },
+    optimizePackageImports: ['lucide-react', 'framer-motion', 'recharts'],
   },
   images: {
-    domains: ['avatars.githubusercontent.com', 'lh3.googleusercontent.com'],
+    domains: ['avatars.githubusercontent.com', 'lh3.googleusercontent.com', 'epcqghieikhdyjittytq.supabase.co'],
   },
   async headers() {
     return [
@@ -37,7 +38,7 @@ const nextConfig = {
               "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://checkout.razorpay.com",
               "frame-src https://api.razorpay.com",
               "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com",
-              "img-src 'self' data: https://avatars.githubusercontent.com https://lh3.googleusercontent.com",
+              "img-src 'self' data: https://avatars.githubusercontent.com https://lh3.googleusercontent.com https://epcqghieikhdyjittytq.supabase.co",
               "style-src 'self' 'unsafe-inline'",
               "font-src 'self'",
             ].join('; '),

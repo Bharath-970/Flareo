@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Patch, Param, ParseUUIDPipe, Query, HttpCode, HttpStatus } from '@nestjs/common';
 import { AnalyticsService } from './analytics.service';
 import { ForecastingService } from './forecasting.service';
 import { AnomalyDetectionService } from './anomaly-detection.service';
@@ -84,5 +84,14 @@ export class AnalyticsController {
   @Get('anomalies')
   async getAnomalies(@CurrentUser() user: JwtUser) {
     return this.anomalyService.getAnomalies(user.organizationId);
+  }
+
+  @Patch('anomalies/:id/acknowledge')
+  @HttpCode(HttpStatus.OK)
+  async acknowledgeAnomaly(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtUser,
+  ) {
+    return this.anomalyService.acknowledge(id, user.organizationId);
   }
 }

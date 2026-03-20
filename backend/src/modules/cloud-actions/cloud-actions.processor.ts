@@ -5,7 +5,7 @@ import { CloudActionsService, CLOUD_ACTIONS_QUEUE } from './cloud-actions.servic
 import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
 import { AwsActionsProvider } from './providers/aws-actions.provider';
 import { GcpActionsProvider } from './providers/gcp-actions.provider';
-import { CloudActionType, CloudProvider, NotificationType } from '@flareo/shared';
+import { CloudProvider, NotificationType, CloudActionType } from '@flareo/shared';
 
 interface ActionJobData {
   actionId: string;
@@ -38,9 +38,9 @@ export class CloudActionsProcessor {
       const region = action.region ?? 'us-east-1';
 
       if (action.cloudAccount.provider === CloudProvider.AWS) {
-        await this.executeAwsAction(action.type, credentials, action.resourceId, region, action.metadata as Record<string, string> | null);
+        await this.executeAwsAction(action.type as CloudActionType, credentials, action.resourceId, region, action.metadata as Record<string, string> | null);
       } else if (action.cloudAccount.provider === CloudProvider.GCP) {
-        await this.executeGcpAction(action.type, credentials, action.resourceId, region);
+        await this.executeGcpAction(action.type as CloudActionType, credentials, action.resourceId, region);
       }
 
       await this.service.markExecuted(actionId);

@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Role } from '@flareo/shared';
 import { useAuthStore } from '@/store/auth.store';
-import { Loader2, UserPlus, Trash2, Shield, Eye, Wrench, DollarSign, X, Mail } from 'lucide-react';
+import { Loader2, UserPlus, Trash2, Shield, Eye, Wrench, DollarSign, X, Mail, Link2, RefreshCw, Copy, Check } from 'lucide-react';
 
 interface Member {
   id: string;
@@ -146,6 +146,66 @@ function InviteModal({ orgId, onClose }: { orgId: string; onClose: () => void })
   );
 }
 
+function InviteLinkSection({ orgId }: { orgId: string }) {
+  const queryClient = useQueryClient();
+  const [copied, setCopied] = useState(false);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['invite-link', orgId],
+    queryFn: async () => {
+      const res = await api.get<{ code: string; url: string }>(`/organizations/${orgId}/invite-link`);
+      return res.data;
+    },
+  });
+
+  const regenerateMutation = useMutation({
+    mutationFn: () => api.post<{ code: string; url: string }>(`/organizations/${orgId}/invite-link/regenerate`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['invite-link', orgId] }),
+  });
+
+  function copyLink() {
+    if (data?.url) {
+      void navigator.clipboard.writeText(data.url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  }
+
+  return (
+    <div className="bg-white border border-stone-200 rounded-2xl p-5">
+      <div className="flex items-center gap-2 mb-1">
+        <Link2 className="h-4 w-4 text-stone-500" />
+        <h3 className="font-semibold text-stone-900 text-sm">Invite link</h3>
+      </div>
+      <p className="text-xs text-stone-500 mb-4">Anyone with this link can join your workspace as a Viewer.</p>
+      {isLoading ? (
+        <div className="h-10 flex items-center"><Loader2 className="h-4 w-4 animate-spin text-stone-400" /></div>
+      ) : (
+        <div className="flex gap-2">
+          <div className="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2.5 text-xs font-mono text-stone-600 truncate">
+            {data?.url}
+          </div>
+          <button
+            onClick={copyLink}
+            className="flex items-center gap-1.5 px-3 py-2.5 bg-stone-900 text-white rounded-xl text-xs font-semibold hover:bg-stone-700 transition-colors"
+          >
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? 'Copied!' : 'Copy'}
+          </button>
+          <button
+            onClick={() => regenerateMutation.mutate()}
+            disabled={regenerateMutation.isPending}
+            title="Regenerate link"
+            className="p-2.5 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-xl transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${regenerateMutation.isPending ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function MembersPage() {
   const { organization, user: me } = useAuthStore();
   const queryClient = useQueryClient();
@@ -194,6 +254,9 @@ export default function MembersPage() {
           </div>
         ))}
       </div>
+
+      {/* Invite link */}
+      {organization?.id && <InviteLinkSection orgId={organization.id} />}
 
       {/* Members list */}
       <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden">

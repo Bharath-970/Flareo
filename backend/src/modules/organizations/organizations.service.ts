@@ -63,6 +63,66 @@ export class OrganizationsService {
     });
   }
 
+  private generateInviteCode(): string {
+    return crypto.randomBytes(16).toString('hex'); // 32 char hex
+  }
+
+  async getInviteLink(organizationId: string, requestingUserId: string) {
+    await this.assertRole(organizationId, requestingUserId, [Role.ADMIN]);
+
+    let org = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { inviteCode: true },
+    });
+
+    if (!org) throw new NotFoundException('Organization not found');
+
+    if (!org.inviteCode) {
+      org = await this.prisma.organization.update({
+        where: { id: organizationId },
+        data: { inviteCode: this.generateInviteCode() },
+        select: { inviteCode: true },
+      });
+    }
+
+    const appUrl = this.config.get<string>('APP_URL') ?? 'http://localhost:3001';
+    return { code: org.inviteCode, url: `${appUrl}/join/${org.inviteCode}` };
+  }
+
+  async regenerateInviteLink(organizationId: string, requestingUserId: string) {
+    await this.assertRole(organizationId, requestingUserId, [Role.ADMIN]);
+
+    const code = this.generateInviteCode();
+    await this.prisma.organization.update({
+      where: { id: organizationId },
+      data: { inviteCode: code },
+    });
+
+    const appUrl = this.config.get<string>('APP_URL') ?? 'http://localhost:3001';
+    return { code, url: `${appUrl}/join/${code}` };
+  }
+
+  async joinByInviteCode(code: string, userId: string) {
+    const org = await this.prisma.organization.findUnique({
+      where: { inviteCode: code },
+      select: { id: true, name: true },
+    });
+
+    if (!org) throw new NotFoundException('Invalid or expired invite link');
+
+    const existing = await this.prisma.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId: org.id, userId } },
+    });
+
+    if (existing) return { alreadyMember: true, organizationId: org.id };
+
+    await this.prisma.organizationMember.create({
+      data: { organizationId: org.id, userId, role: Role.VIEWER },
+    });
+
+    return { alreadyMember: false, organizationId: org.id, organizationName: org.name };
+  }
+
   async getMembers(organizationId: string, requestingUserId: string) {
     await this.assertMembership(organizationId, requestingUserId);
 

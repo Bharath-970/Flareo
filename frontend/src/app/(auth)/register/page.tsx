@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { Zap, ArrowRight, Users } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
+import { AuthStarfield } from '@/components/ui/AuthStarfield';
 
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&^#\-_])[A-Za-z\d@$!%*?&^#\-_]{10,}$/;
 
@@ -242,7 +243,8 @@ export default function RegisterPage() {
     <div className="relative min-h-screen bg-[#FAFAF7] flex">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70" />
       {/* Left panel */}
-      <div className="hidden lg:flex lg:w-1/2 bg-stone-900 flex-col justify-between p-12">
+      <div className="hidden lg:flex lg:w-1/2 bg-stone-900 flex-col justify-between p-12 relative overflow-hidden">
+        <AuthStarfield />
         <Link href="/" className="flex items-center gap-2.5">
           <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
             <Zap className="h-4 w-4 text-white" />

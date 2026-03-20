@@ -167,15 +167,16 @@ model RefreshToken {
 // ─── Organizations (Multi-Tenant) ────────────────────────────────────────────
 
 model Organization {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String
-  slug      String   @unique
-  logoUrl   String?  @map("logo_url")
-  website   String?
-  timezone  String   @default("UTC")
-  currency  String   @default("INR")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String
+  slug       String   @unique
+  logoUrl    String?  @map("logo_url")
+  website    String?
+  timezone   String   @default("UTC")
+  currency   String   @default("INR")
+  inviteCode String?  @unique @map("invite_code")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
 
   members       OrganizationMember[]
   cloudAccounts CloudAccount[]
@@ -234,6 +235,7 @@ model CloudAccount {
 
   @@index([organizationId])
   @@index([provider])
+  @@index([isActive, status])
   @@map("cloud_accounts")
 }
 
@@ -353,6 +355,7 @@ model Recommendation {
 
   @@index([cloudAccountId, status])
   @@index([type])
+  @@index([cloudAccountId, type, status])
   @@map("recommendations")
 }
 
@@ -429,6 +432,7 @@ model Budget {
   alertRules   AlertRule[]
 
   @@index([organizationId])
+  @@index([organizationId, isActive])
   @@map("budgets")
 }
 
@@ -464,6 +468,7 @@ model Alert {
   alertRule    AlertRule    @relation(fields: [alertRuleId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, isRead])
+  @@index([organizationId, firedAt(sort: Desc)])
   @@map("alerts")
 }
 

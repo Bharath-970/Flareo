@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -72,6 +74,34 @@ export class OrganizationsController {
     @CurrentUser() user: JwtUser,
   ) {
     return this.orgService.updateMemberRole(id, userId, user.sub, dto.role);
+  }
+
+  @Post('join/:code')
+  @HttpCode(HttpStatus.OK)
+  async joinByInviteCode(
+    @Param('code') code: string,
+    @CurrentUser() user: JwtUser,
+  ) {
+    return this.orgService.joinByInviteCode(code, user.sub);
+  }
+
+  @Get(':id/invite-link')
+  @Roles(Role.ADMIN)
+  async getInviteLink(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtUser,
+  ) {
+    return this.orgService.getInviteLink(id, user.sub);
+  }
+
+  @Post(':id/invite-link/regenerate')
+  @Roles(Role.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  async regenerateInviteLink(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtUser,
+  ) {
+    return this.orgService.regenerateInviteLink(id, user.sub);
   }
 
   @Delete(':id/members/:userId')

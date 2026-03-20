@@ -7,7 +7,8 @@ import { z } from 'zod';
 import { useMutation } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
-import { Loader2, CheckCircle, User, Camera } from 'lucide-react';
+import { Loader2, CheckCircle, User, Camera, AlertTriangle } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 
 const schema = z.object({
   firstName: z.string().min(1, 'Required').max(50),
@@ -16,10 +17,20 @@ const schema = z.object({
 type FormData = z.infer<typeof schema>;
 
 export default function ProfilePage() {
-  const { user, setAuth, organization, role } = useAuthStore();
+  const { user, setAuth, organization, role, clearAuth } = useAuthStore();
+  const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+
+  const deleteMutation = useMutation({
+    mutationFn: () => api.delete('/users/me'),
+    onSuccess: () => {
+      clearAuth();
+      router.push('/');
+    },
+  });
 
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -199,6 +210,38 @@ export default function ProfilePage() {
             )}
           </div>
         </form>
+      </div>
+      {/* Danger Zone */}
+      <div className="bg-white border border-red-100 rounded-2xl p-6">
+        <div className="flex items-center gap-2 mb-1">
+          <AlertTriangle className="h-4 w-4 text-red-500" />
+          <h3 className="font-semibold text-red-700">Danger zone</h3>
+        </div>
+        <p className="text-sm text-stone-500 mb-5">
+          Permanently delete your account. This action cannot be undone — all your data will be anonymised.
+        </p>
+        <div className="space-y-3">
+          <div>
+            <label className="block text-xs font-medium text-stone-600 mb-1">
+              Type <span className="font-mono font-bold text-stone-800">delete my account</span> to confirm
+            </label>
+            <input
+              type="text"
+              value={deleteConfirm}
+              onChange={e => setDeleteConfirm(e.target.value)}
+              placeholder="delete my account"
+              className="w-full border border-red-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
+            />
+          </div>
+          <button
+            onClick={() => deleteMutation.mutate()}
+            disabled={deleteConfirm !== 'delete my account' || deleteMutation.isPending}
+            className="flex items-center gap-2 bg-red-600 text-white px-5 py-2.5 rounded-xl text-sm font-semibold hover:bg-red-700 disabled:opacity-40 transition-all"
+          >
+            {deleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+            Delete my account
+          </button>
+        </div>
       </div>
     </div>
   );

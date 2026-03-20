@@ -27,6 +27,10 @@ export class BudgetsService {
       }
     }
 
+    if (dto.endDate && new Date(dto.endDate) <= new Date(dto.startDate)) {
+      throw new BadRequestException('endDate must be after startDate');
+    }
+
     return this.prisma.budget.create({
       data: {
         organizationId,
@@ -160,6 +164,42 @@ export class BudgetsService {
         );
       }
     }
+  }
+
+  async findAlerts(organizationId: string) {
+    return this.prisma.alert.findMany({
+      where: { organizationId },
+      orderBy: { firedAt: 'desc' },
+      take: 50,
+      include: {
+        alertRule: {
+          include: { budget: { select: { id: true, name: true } } },
+        },
+      },
+    });
+  }
+
+  async getAlertStats(organizationId: string) {
+    const [total, unread] = await Promise.all([
+      this.prisma.alert.count({ where: { organizationId } }),
+      this.prisma.alert.count({ where: { organizationId, isRead: false } }),
+    ]);
+    return { total, unread };
+  }
+
+  async markAlertRead(organizationId: string, alertId: string) {
+    return this.prisma.alert.update({
+      where: { id: alertId, organizationId },
+      data: { isRead: true },
+    });
+  }
+
+  async markAllAlertsRead(organizationId: string) {
+    await this.prisma.alert.updateMany({
+      where: { organizationId, isRead: false },
+      data: { isRead: true },
+    });
+    return { success: true };
   }
 
   private async calculateCurrentSpend(budget: {

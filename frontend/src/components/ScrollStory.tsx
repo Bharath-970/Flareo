@@ -3,17 +3,10 @@
 import { useRef, useEffect } from 'react';
 import { motion, useScroll, useTransform, useSpring } from 'framer-motion';
 
-/* ─── hear.ai dipole field — treadmill cycling ────────────────────────────
-   Ellipses cycle outer → inner driven by scroll phase.
-   - NORM_OUTER: fixed anchor ellipse (widest, touches edges)
-   - NORM_INNER: innermost ellipse (narrowest, converges at center dot)
-   - CYCLING: number of ellipses in the treadmill
-   Each ellipse: semi-minor b = H×0.42, semi-major a = W×(0.5 − normL)     */
-const NORM_OUTER = 0.30;           // fixed anchor — inset ~10% from edges
-const NORM_INNER = 736.5 / 1547;  // ~0.476 — innermost cycling position
-const CYCLING    = 10;            // 10 left + 10 right cycling + 2 fixed = 22 total
-
-const K = 0.5523; // cubic bezier circle-approximation constant
+const NORM_OUTER = 0.30;
+const NORM_INNER = 736.5 / 1547;
+const CYCLING    = 10;
+const K = 0.5523;
 
 const STEPS = [
   {
@@ -31,6 +24,21 @@ const STEPS = [
     title: 'Act on savings',
     body: 'Idle resources, rightsizing, reserved instances — ranked by savings impact so you always know what to fix first.',
   },
+  {
+    num: '04', tag: 'Budgets', accent: '#f59e0b',
+    title: 'Set smart budget alerts',
+    body: 'Define thresholds per team, service, or account. Get notified by email or Slack the moment spend drifts off course.',
+  },
+  {
+    num: '05', tag: 'Forecasting', accent: '#f472b6',
+    title: 'Forecast the next 30 days',
+    body: 'EWMA-based projections with confidence intervals. Know your end-of-month bill before the month ends.',
+  },
+  {
+    num: '06', tag: 'Automation', accent: '#10b981',
+    title: 'Automate cost actions',
+    body: 'Stop idle instances, resize over-provisioned resources, and enforce savings policies — all without writing scripts.',
+  },
 ];
 
 export function ScrollStory() {
@@ -43,7 +51,6 @@ export function ScrollStory() {
   });
   const smooth = useSpring(scrollYProgress, { stiffness: 50, damping: 15 });
 
-  /* ── Canvas animation ──────────────────────────────────────────────── */
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -62,7 +69,6 @@ export function ScrollStory() {
     ro.observe(canvas);
     sizeCanvas();
 
-    /* Append a closed bezier ellipse sub-path */
     function addEllipse(cx: number, cy: number, a: number, b: number) {
       const l = cx - a, r = cx + a, t = cy - b, bo = cy + b;
       ctx.moveTo(l, cy);
@@ -79,24 +85,18 @@ export function ScrollStory() {
       idleT += dt;
 
       const progress = smooth.get();
-      const b  = H * 0.42;   // keep ellipses within viewport — was 0.5 (clipped)
+      const b  = H * 0.42;
       const cx = W / 2;
-      const cy = H * 0.54;   // slightly below center for better visual balance
+      const cy = H * 0.54;
 
       ctx.clearRect(0, 0, W, H);
       ctx.fillStyle = '#212121';
       ctx.fillRect(0, 0, W, H);
 
-      /* ── Treadmill phase ──────────────────────────────────────────────
-         Scroll (0→1) advances the phase, causing ellipses to slide
-         from outer → inner. Each ellipse fades in at the outer edge
-         and fades out as it approaches the innermost position.
-         Idle adds a very slow drift so the field is never fully static. */
-      const scrollPhase = progress * 5.0;        // fast when scrolling
-      const idlePhase   = idleT * 0.03;          // 1 cycle per ~33 s — gentle idle drift
+      const scrollPhase = progress * 5.0;
+      const idlePhase   = idleT * 0.03;
       const totalPhase  = scrollPhase + idlePhase;
 
-      /* Fixed outermost anchor ellipses — never move */
       const aOuter = W * (0.5 - NORM_OUTER);
       ctx.strokeStyle = 'rgba(148,180,194,0.55)';
       ctx.lineWidth   = 1.8;
@@ -105,18 +105,12 @@ export function ScrollStory() {
       addEllipse((1 - NORM_OUTER) * W, cy, aOuter, b);
       ctx.stroke();
 
-
-      /* ── 21 cycling ellipses — opposite phases per lobe ─────────────────
-         Left lobe:  t_L progresses 0→1 (outer → inner, shrinks toward dot)
-         Right lobe: t_R = 1 − t_L    (inner → outer, grows away from dot)
-         This makes lines appear to flow THROUGH the center from side to side,
-         not disappear — lines entering on the left re-emerge on the right.    */
       const FADE_IN  = 0.06;
       const FADE_OUT = 0.88;
 
       for (let i = 0; i < CYCLING; i++) {
-        const tL = ((i / CYCLING) + totalPhase) % 1; // left lobe phase
-        const tR = 1 - tL;                            // right lobe phase (mirror)
+        const tL = ((i / CYCLING) + totalPhase) % 1;
+        const tR = 1 - tL;
 
         const normL_L = NORM_OUTER + tL * (NORM_INNER - NORM_OUTER);
         const normL_R = NORM_OUTER + tR * (NORM_INNER - NORM_OUTER);
@@ -148,17 +142,16 @@ export function ScrollStory() {
         }
       }
 
-      /* Background cap — just enough to cleanly occlude the converging tips */
       ctx.fillStyle = '#212121';
       ctx.beginPath();
       ctx.arc(cx, cy, 10, 0, Math.PI * 2);
       ctx.fill();
 
-      /* Center dot — solid, no glow */
       ctx.fillStyle = '#FF5A3C';
       ctx.beginPath();
       ctx.arc(cx, cy, 7, 0, Math.PI * 2);
       ctx.fill();
+
 
       animId = requestAnimationFrame(frame);
     }
@@ -167,33 +160,35 @@ export function ScrollStory() {
     return () => { cancelAnimationFrame(animId); ro.disconnect(); };
   }, [smooth]);
 
-  /* ── Step text transitions ─────────────────────────────────────────── */
-  // Each step fully fades out before the next one starts — no overlap
+  // 6 steps evenly across 0–1
+  // Step n: fades in at n*0.167, visible for ~0.08, fades out, gap before n+1
   const sOp = [
-    useTransform(smooth, [0,    0.10, 0.22, 0.30], [1, 1, 0, 0]),
-    useTransform(smooth, [0.35, 0.44, 0.56, 0.64], [0, 1, 1, 0]),
-    useTransform(smooth, [0.69, 0.78, 1.0,  1.0 ], [0, 1, 1, 1]),
+    useTransform(smooth, [0,    0.06, 0.11, 0.15], [1, 1, 0, 0]),
+    useTransform(smooth, [0.18, 0.23, 0.30, 0.34], [0, 1, 1, 0]),
+    useTransform(smooth, [0.36, 0.41, 0.48, 0.52], [0, 1, 1, 0]),
+    useTransform(smooth, [0.54, 0.59, 0.66, 0.70], [0, 1, 1, 0]),
+    useTransform(smooth, [0.72, 0.77, 0.84, 0.88], [0, 1, 1, 0]),
+    useTransform(smooth, [0.90, 0.95, 1.0,  1.0 ], [0, 1, 1, 1]),
   ];
   const sY = [
-    useTransform(smooth, [0,    0.10], [16, 0]),
-    useTransform(smooth, [0.35, 0.44], [16, 0]),
-    useTransform(smooth, [0.69, 0.78], [16, 0]),
+    useTransform(smooth, [0,    0.06], [0,  0]),
+    useTransform(smooth, [0.18, 0.23], [16, 0]),
+    useTransform(smooth, [0.36, 0.41], [16, 0]),
+    useTransform(smooth, [0.54, 0.59], [16, 0]),
+    useTransform(smooth, [0.72, 0.77], [16, 0]),
+    useTransform(smooth, [0.90, 0.95], [16, 0]),
   ];
 
   return (
-    <section ref={sectionRef} className="relative h-[300vh]">
+    <section ref={sectionRef} className="relative h-[600vh]">
       <div className="sticky top-0 h-screen overflow-hidden bg-[#212121]">
 
         <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
 
-        {/* Gradient — keeps left-side text readable */}
         <div className="absolute inset-y-0 left-0 w-[55%] bg-gradient-to-r from-[#212121]/75 via-[#212121]/30 to-transparent pointer-events-none" />
 
-        {/* Section label */}
         <div className="absolute top-7 left-1/2 -translate-x-1/2">
-          <p className="text-[10px] font-semibold text-stone-600 uppercase tracking-widest">
-            How it works
-          </p>
+          <p className="text-[10px] font-semibold text-stone-600 uppercase tracking-widest">How it works</p>
         </div>
 
         {/* Step text */}
@@ -239,7 +234,6 @@ export function ScrollStory() {
           {/* Step 1 — mini dashboard */}
           <motion.div style={{ opacity: sOp[0], y: sY[0] }} className="absolute w-full max-w-[340px]">
             <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-2xl">
-              {/* Title bar */}
               <div className="flex items-center gap-1.5 px-3 py-2 border-b border-stone-100 bg-stone-50">
                 <span className="h-2 w-2 rounded-full bg-red-400" />
                 <span className="h-2 w-2 rounded-full bg-yellow-400" />
@@ -247,41 +241,25 @@ export function ScrollStory() {
                 <div className="flex-1 mx-3 h-4 bg-stone-100 rounded-md flex items-center px-2">
                   <span className="text-[8px] text-stone-400 font-medium">app.flareo.in/dashboard</span>
                 </div>
-                <span className="text-[9px] font-bold uppercase tracking-widest text-blue-500 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">Demo</span>
+                <span className="text-[9px] font-bold uppercase tracking-widest text-blue-500 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">Live</span>
               </div>
-
-              {/* Dashboard body */}
               <div className="flex" style={{ height: 210 }}>
-                {/* Sidebar */}
                 <div className="w-[88px] bg-stone-50 border-r border-stone-100 flex flex-col pt-2 px-2 gap-0.5 flex-shrink-0">
-                  {[
-                    { label: 'Dashboard', active: true },
-                    { label: 'Analytics', active: false },
-                    { label: 'Costs', active: false },
-                    { label: 'Alerts', active: false },
-                    { label: 'Settings', active: false },
-                  ].map(item => (
-                    <div
-                      key={item.label}
-                      className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg"
-                      style={{ background: item.active ? '#eff6ff' : 'transparent' }}
-                    >
+                  {['Dashboard','Analytics','Costs','Alerts','Settings'].map((label, idx) => (
+                    <div key={label} className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg"
+                      style={{ background: idx === 0 ? '#eff6ff' : 'transparent' }}>
                       <span className="h-1.5 w-1.5 rounded-full flex-shrink-0"
-                        style={{ background: item.active ? '#3b82f6' : '#d1d5db' }} />
+                        style={{ background: idx === 0 ? '#3b82f6' : '#d1d5db' }} />
                       <span className="text-[9px] font-semibold"
-                        style={{ color: item.active ? '#2563eb' : '#9ca3af' }}>{item.label}</span>
+                        style={{ color: idx === 0 ? '#2563eb' : '#9ca3af' }}>{label}</span>
                     </div>
                   ))}
                 </div>
-
-                {/* Main content */}
                 <div className="flex-1 p-3 overflow-hidden">
                   <div className="flex items-center justify-between mb-2">
                     <p className="text-[9px] text-stone-400 font-semibold uppercase tracking-widest">May 2025</p>
                     <span className="text-[8px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full font-medium">● 4 clouds live</span>
                   </div>
-
-                  {/* KPI row */}
                   <div className="grid grid-cols-3 gap-1.5 mb-2.5">
                     {[
                       { label: 'Monthly spend', value: '$24,830', sub: '↑ 12%', bg: '#eff6ff', subColor: '#f97316' },
@@ -295,8 +273,6 @@ export function ScrollStory() {
                       </div>
                     ))}
                   </div>
-
-                  {/* Bar chart */}
                   <div className="bg-stone-50 rounded-lg p-2">
                     <div className="flex items-center justify-between mb-1.5">
                       <p className="text-[8px] text-stone-600 font-semibold">Daily cost</p>
@@ -304,28 +280,15 @@ export function ScrollStory() {
                     </div>
                     <div className="flex items-end gap-[3px] h-[58px]">
                       {[38,52,44,71,60,83,55,79,68,91,74,88,65,95].map((h, i) => (
-                        <div
-                          key={i}
-                          className="flex-1 rounded-sm"
-                          style={{
-                            height: `${h}%`,
-                            background: i === 13 ? '#3b82f6' : i >= 10 ? '#93c5fd' : '#bfdbfe',
-                          }}
-                        />
+                        <div key={i} className="flex-1 rounded-sm"
+                          style={{ height: `${h}%`, background: i === 13 ? '#3b82f6' : i >= 10 ? '#93c5fd' : '#bfdbfe' }} />
                       ))}
                     </div>
                   </div>
                 </div>
               </div>
-
-              {/* Status bar */}
               <div className="flex items-center gap-3 px-3 py-1.5 border-t border-stone-100 bg-stone-50">
-                {[
-                  { dot: '#f97316', label: 'AWS' },
-                  { dot: '#3b82f6', label: 'GCP' },
-                  { dot: '#818cf8', label: 'Azure' },
-                  { dot: '#34d399', label: 'DO' },
-                ].map(p => (
+                {[{ dot:'#f97316',label:'AWS'},{dot:'#3b82f6',label:'GCP'},{dot:'#818cf8',label:'Azure'},{dot:'#34d399',label:'DO'}].map(p => (
                   <div key={p.label} className="flex items-center gap-1">
                     <span className="h-1.5 w-1.5 rounded-full" style={{ background: p.dot }} />
                     <span className="text-[9px] text-stone-500 font-medium">{p.label}</span>
@@ -375,9 +338,9 @@ export function ScrollStory() {
               </div>
               {[
                 { label: 'Right-size 6 EC2 instances', saving: '₹48,200', priority: 'High', color: '#f97316' },
-                { label: 'Switch to Reserved — RDS', saving: '₹31,500', priority: 'High', color: '#f97316' },
+                { label: 'Switch to Reserved — RDS',   saving: '₹31,500', priority: 'High', color: '#f97316' },
                 { label: 'Delete 14 unattached volumes', saving: '₹12,800', priority: 'Med', color: '#facc15' },
-                { label: 'Move cold data to Glacier', saving: '₹8,600', priority: 'Low', color: '#34d399' },
+                { label: 'Move cold data to Glacier',  saving: '₹8,600',  priority: 'Low', color: '#34d399' },
               ].map((r, i) => (
                 <div key={i} className="flex items-center justify-between py-2.5 border-b border-white/5 last:border-0 gap-3">
                   <div className="flex items-center gap-2 min-w-0">
@@ -387,6 +350,107 @@ export function ScrollStory() {
                   <p className="text-emerald-400 text-[11px] font-semibold flex-shrink-0">{r.saving}</p>
                 </div>
               ))}
+            </div>
+          </motion.div>
+
+          {/* Step 4 — budget alerts */}
+          <motion.div style={{ opacity: sOp[3], y: sY[3] }} className="absolute w-full max-w-[300px] space-y-3">
+            <div className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl p-5 shadow-2xl">
+              <div className="flex items-center justify-between mb-4">
+                <p className="text-[10px] font-semibold text-stone-500 uppercase tracking-widest">Budget tracker</p>
+                <span className="text-[10px] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-full">2 breached</span>
+              </div>
+              {[
+                { name: 'AWS Production',   limit: '$8,000',  used: 92, color: '#ef4444' },
+                { name: 'GCP Data pipeline', limit: '$3,500', used: 67, color: '#f59e0b' },
+                { name: 'Azure Dev / QA',   limit: '$1,200',  used: 31, color: '#34d399' },
+              ].map((b, i) => (
+                <div key={i} className="mb-3 last:mb-0">
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-stone-300 text-[11px] font-medium">{b.name}</p>
+                    <p className="text-stone-400 text-[10px]">{b.used}% of {b.limit}</p>
+                  </div>
+                  <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
+                    <div className="h-full rounded-full transition-all" style={{ width: `${b.used}%`, background: b.color }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl p-4 flex items-center gap-3">
+              <span className="h-8 w-8 rounded-lg bg-amber-400/10 flex items-center justify-center flex-shrink-0 text-lg">🔔</span>
+              <div>
+                <p className="text-white text-[12px] font-medium">Alert sent via Slack</p>
+                <p className="text-stone-500 text-[11px]">AWS Production hit 90% threshold</p>
+              </div>
+            </div>
+          </motion.div>
+
+          {/* Step 5 — forecast */}
+          <motion.div style={{ opacity: sOp[4], y: sY[4] }} className="absolute w-full max-w-[300px]">
+            <div className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl p-5 shadow-2xl">
+              <div className="flex items-center justify-between mb-1">
+                <p className="text-[10px] font-semibold text-stone-500 uppercase tracking-widest">30-day forecast</p>
+                <span className="text-[10px] text-pink-400 font-semibold bg-pink-400/10 px-2 py-0.5 rounded-full">AI model</span>
+              </div>
+              <p className="text-white text-2xl font-bold mb-0.5">$31,200</p>
+              <p className="text-stone-500 text-[11px] mb-4">Projected end-of-month · ±8% confidence</p>
+              {/* Mini forecast chart */}
+              <div className="relative h-20 mb-3">
+                <svg viewBox="0 0 280 80" className="w-full h-full" preserveAspectRatio="none">
+                  {/* Confidence band */}
+                  <path d="M0,60 C40,55 80,48 120,42 C160,36 200,28 280,18 L280,35 C200,45 160,52 120,58 C80,64 40,68 0,72 Z"
+                    fill="rgba(244,114,182,0.12)" />
+                  {/* Actual line (solid) */}
+                  <path d="M0,60 C40,55 80,48 120,42 C140,38 150,34 160,32"
+                    fill="none" stroke="#f472b6" strokeWidth="2" strokeLinecap="round" />
+                  {/* Forecast line (dashed) */}
+                  <path d="M160,32 C185,28 220,24 280,18"
+                    fill="none" stroke="#f472b6" strokeWidth="2" strokeDasharray="5,4" strokeLinecap="round" />
+                  {/* Divider */}
+                  <line x1="160" y1="5" x2="160" y2="75" stroke="rgba(244,114,182,0.3)" strokeWidth="1" strokeDasharray="3,3" />
+                  <text x="162" y="12" fontSize="7" fill="rgba(244,114,182,0.7)" fontFamily="sans-serif">Forecast →</text>
+                </svg>
+              </div>
+              <div className="flex gap-2">
+                {[{label:'Best case',val:'$28.4k',color:'#34d399'},{label:'Expected',val:'$31.2k',color:'#f472b6'},{label:'Worst case',val:'$35.1k',color:'#f87171'}].map(f => (
+                  <div key={f.label} className="flex-1 bg-white/5 rounded-xl p-2 text-center">
+                    <p className="text-[8px] text-stone-500 mb-0.5">{f.label}</p>
+                    <p className="text-[11px] font-bold" style={{ color: f.color }}>{f.val}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </motion.div>
+
+          {/* Step 6 — autonomous actions */}
+          <motion.div style={{ opacity: sOp[5], y: sY[5] }} className="absolute w-full max-w-[300px] space-y-2">
+            <div className="bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl p-5 shadow-2xl">
+              <div className="flex items-center justify-between mb-4">
+                <p className="text-[10px] font-semibold text-stone-500 uppercase tracking-widest">Actions taken</p>
+                <span className="text-[10px] font-bold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded-full">Auto-pilot on</span>
+              </div>
+              {[
+                { icon: '⏹', action: 'Stopped 3 idle EC2 instances',   time: '2 min ago',  saving: '₹6,400/mo', color: '#10b981' },
+                { icon: '📦', action: 'Resized RDS db.r5.2xl → r5.xl', time: '18 min ago', saving: '₹14,200/mo', color: '#10b981' },
+                { icon: '🗑', action: 'Deleted 8 unused EBS volumes',   time: '1 hr ago',   saving: '₹3,100/mo', color: '#10b981' },
+                { icon: '🔒', action: 'Reserved i3.large — 1yr term',   time: '3 hr ago',   saving: '₹9,800/mo', color: '#60a5fa' },
+              ].map((a, i) => (
+                <div key={i} className="flex items-start gap-3 py-2 border-b border-white/5 last:border-0">
+                  <span className="text-sm mt-0.5">{a.icon}</span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-stone-300 text-[11px] font-medium truncate">{a.action}</p>
+                    <p className="text-stone-600 text-[10px]">{a.time}</p>
+                  </div>
+                  <p className="text-[10px] font-semibold flex-shrink-0" style={{ color: a.color }}>{a.saving}</p>
+                </div>
+              ))}
+            </div>
+            <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-3 flex items-center gap-3">
+              <span className="text-emerald-400 text-lg">✓</span>
+              <div>
+                <p className="text-emerald-300 text-[12px] font-semibold">₹33,500 saved this month</p>
+                <p className="text-stone-500 text-[10px]">by automated actions alone</p>
+              </div>
             </div>
           </motion.div>
 

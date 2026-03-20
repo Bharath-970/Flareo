@@ -26,6 +26,21 @@ export class UsersService {
     return user;
   }
 
+  async deleteAccount(userId: string) {
+    // Soft-delete: anonymise PII and mark inactive
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        email: `deleted_${userId}@deleted.invalid`,
+        firstName: 'Deleted',
+        lastName: 'User',
+        passwordHash: '',
+        avatarUrl: null,
+        isEmailVerified: false,
+      },
+    });
+  }
+
   async update(userId: string, dto: UpdateUserDto) {
     return this.prisma.user.update({
       where: { id: userId },

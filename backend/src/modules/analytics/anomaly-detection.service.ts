@@ -121,6 +121,17 @@ export class AnomalyDetectionService {
     });
   }
 
+  async acknowledge(id: string, organizationId: string) {
+    const accounts = await this.prisma.cloudAccount.findMany({
+      where: { organizationId, isActive: true },
+      select: { id: true },
+    });
+    return this.prisma.costAnomaly.update({
+      where: { id, cloudAccountId: { in: accounts.map((a) => a.id) } },
+      data: { isAcknowledged: true },
+    });
+  }
+
   private getSeverity(absZScore: number): AnomalySeverity {
     if (absZScore >= 5) return AnomalySeverity.CRITICAL;
     if (absZScore >= 4) return AnomalySeverity.HIGH;

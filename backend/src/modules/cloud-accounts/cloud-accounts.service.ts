@@ -117,6 +117,42 @@ export class CloudAccountsService {
     return account;
   }
 
+  async rotateCredentials(
+    id: string,
+    organizationId: string,
+    credentials: Record<string, string>,
+  ) {
+    const account = await this.prisma.cloudAccount.findFirst({
+      where: { id, organizationId, isActive: true },
+      select: { id: true, provider: true },
+    });
+
+    if (!account) throw new NotFoundException('Cloud account not found');
+
+    const provider = this.getProvider(account.provider as CloudProvider);
+    const isValid = await provider.verifyCredentials(credentials as CloudProviderCredentials);
+    if (!isValid) {
+      throw new BadRequestException(
+        'Could not verify new credentials with the cloud provider.',
+      );
+    }
+
+    const { ciphertext, iv } = encryptJson(credentials);
+
+    await this.prisma.cloudAccount.update({
+      where: { id },
+      data: {
+        encryptedCreds: ciphertext,
+        credIv: iv,
+        status: AccountStatus.ACTIVE,
+        lastSyncError: null,
+      },
+    });
+
+    this.logger.log(`Credentials rotated for account: ${id}`);
+    return { success: true };
+  }
+
   async delete(id: string, organizationId: string): Promise<void> {
     const account = await this.prisma.cloudAccount.findFirst({
       where: { id, organizationId },

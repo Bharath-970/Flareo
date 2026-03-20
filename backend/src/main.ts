@@ -16,6 +16,8 @@ import { NestFactory, Reflector } from '@nestjs/core';
 import { json, urlencoded } from 'express';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const cookieParser = require('cookie-parser') as () => ReturnType<typeof import('cookie-parser')>;
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const compression = require('compression') as () => ReturnType<typeof import('compression')>;
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
@@ -26,6 +28,9 @@ import { SanitizationPipe } from './common/pipes/sanitization.pipe';
 
 async function bootstrap(): Promise<void> {
   const IS_PROD = process.env['NODE_ENV'] === 'production';
+
+  // Trust Railway/Vercel reverse proxy so req.ip returns the real client IP
+  process.env['TRUST_PROXY'] = IS_PROD ? '1' : '0';
 
   const app = await NestFactory.create(AppModule, {
     logger: IS_PROD ? ['error', 'warn'] : ['error', 'warn', 'log', 'debug'],
@@ -98,6 +103,15 @@ async function bootstrap(): Promise<void> {
 
   app.useGlobalFilters(new GlobalExceptionFilter());
   app.useGlobalInterceptors(new LoggingInterceptor(), new TransformInterceptor());
+
+  // ─── Compression (gzip responses) ────────────────────────────────────────────
+  app.use(compression());
+
+  // Trust reverse proxy when deployed (Railway/Vercel)
+  if (IS_PROD) {
+    const expressApp = app.getHttpAdapter().getInstance() as import('express').Application;
+    expressApp.set('trust proxy', 1);
+  }
 
   // ─── Cookie Parser ───────────────────────────────────────────────────────────
   app.use(cookieParser());

@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "heroku-postbuild": "pnpm --filter @flareo/shared build && pnpm --filter backend exec prisma generate && pnpm --filter backend build",
     "dev:backend": "pnpm --filter backend dev",
     "dev:frontend": "pnpm --filter frontend dev",
     "dev": "turbo run dev --parallel",
@@ -20,7 +21,7 @@
     "turbo": "^1.13.0"
   },
   "engines": {
-    "node": ">=20.0.0",
+    "node": "20.x",
     "pnpm": ">=8.0.0"
   },
   "packageManager": "pnpm@8.15.4"

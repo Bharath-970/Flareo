@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { format } from 'date-fns';
 import { Plus, Cloud, CheckCircle, XCircle, Clock, Trash2 } from 'lucide-react';
+import { TableSkeleton } from '@/components/ui/Skeleton';
 import Link from 'next/link';
 
 interface CloudAccount {
@@ -53,9 +54,7 @@ export default function CloudAccountsPage() {
     },
   });
 
-  if (isLoading) {
-    return <div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" /></div>;
-  }
+  if (isLoading) return <TableSkeleton rows={4} />;
 
   return (
     <div className="space-y-6">

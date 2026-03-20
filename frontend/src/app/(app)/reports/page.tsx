@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { ExportFormat } from '@flareo/shared';
 import { FileText, Download, Plus, Loader2, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { TableSkeleton } from '@/components/ui/Skeleton';
 
 interface Report {
   id: string;
@@ -40,6 +41,7 @@ export default function ReportsPage() {
     format: ExportFormat.CSV,
     startDate: '',
     endDate: '',
+    cloudAccountIds: [] as string[],
   });
 
   const { data: reports, isLoading } = useQuery({
@@ -48,7 +50,7 @@ export default function ReportsPage() {
       const res = await api.get<ReportsResponse>('/reports');
       return res.data.data;
     },
-    refetchInterval: 10000, // poll every 10s while reports may be processing
+    refetchInterval: 30_000, // poll every 30s while reports may be processing
   });
 
   const { data: cloudAccounts } = useQuery({
@@ -67,6 +69,7 @@ export default function ReportsPage() {
         parameters: {
           startDate: form.startDate || undefined,
           endDate: form.endDate || undefined,
+          cloudAccountIds: form.cloudAccountIds.length > 0 ? form.cloudAccountIds : undefined,
         },
       });
       return res.data;
@@ -74,7 +77,7 @@ export default function ReportsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['reports'] });
       setShowForm(false);
-      setForm({ name: '', format: ExportFormat.CSV, startDate: '', endDate: '' });
+      setForm({ name: '', format: ExportFormat.CSV, startDate: '', endDate: '', cloudAccountIds: [] });
     },
   });
 
@@ -164,6 +167,40 @@ export default function ReportsPage() {
             </div>
           </div>
 
+          {cloudAccounts && cloudAccounts.length > 0 && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Cloud Accounts <span className="text-gray-400 font-normal">(leave blank for all)</span>
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {cloudAccounts.map((acc) => {
+                  const selected = form.cloudAccountIds.includes(acc.id);
+                  return (
+                    <button
+                      key={acc.id}
+                      type="button"
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          cloudAccountIds: selected
+                            ? form.cloudAccountIds.filter((id) => id !== acc.id)
+                            : [...form.cloudAccountIds, acc.id],
+                        })
+                      }
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                        selected
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400'
+                      }`}
+                    >
+                      {acc.provider} · {acc.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="flex gap-3">
             <button
               onClick={() => createMutation.mutate()}
@@ -185,9 +222,7 @@ export default function ReportsPage() {
 
       {/* Reports list */}
       {isLoading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 text-gray-400 animate-spin" />
-        </div>
+        <TableSkeleton rows={4} />
       ) : reports && reports.length > 0 ? (
         <div className="bg-white border border-gray-200 rounded-lg divide-y divide-gray-100">
           {reports.map((report) => (

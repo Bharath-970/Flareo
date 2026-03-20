@@ -1,10 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { format } from 'date-fns';
-import { Plus, CheckCircle, XCircle, Clock, Trash2, Cloud, AlertCircle } from 'lucide-react';
+import { Plus, CheckCircle, XCircle, Clock, Trash2, Cloud, AlertCircle, RefreshCw, X, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 
 interface CloudAccount {
@@ -24,6 +24,27 @@ const PROVIDER_META: Record<string, { label: string; color: string; dot: string 
   DIGITALOCEAN:  { label: 'DigitalOcean',     color: 'bg-indigo-50 text-indigo-700 border-indigo-200',  dot: '#6366f1' },
 };
 
+const PROVIDER_FIELDS: Record<string, { label: string; key: string; type?: string }[]> = {
+  AWS: [
+    { label: 'Access Key ID', key: 'accessKeyId' },
+    { label: 'Secret Access Key', key: 'secretAccessKey', type: 'password' },
+    { label: 'Region', key: 'region' },
+  ],
+  GCP: [
+    { label: 'Project ID', key: 'projectId' },
+    { label: 'Service Account JSON', key: 'serviceAccountJson', type: 'password' },
+  ],
+  AZURE: [
+    { label: 'Tenant ID', key: 'tenantId' },
+    { label: 'Client ID', key: 'clientId' },
+    { label: 'Client Secret', key: 'clientSecret', type: 'password' },
+    { label: 'Subscription ID', key: 'subscriptionId' },
+  ],
+  DIGITALOCEAN: [
+    { label: 'API Token', key: 'apiToken', type: 'password' },
+  ],
+};
+
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { icon: React.ReactNode; label: string; cls: string }> = {
     ACTIVE:               { icon: <CheckCircle className="h-3.5 w-3.5" />, label: 'Active',       cls: 'text-emerald-600 bg-emerald-50' },
@@ -39,8 +60,81 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+function RotateModal({ account, onClose }: { account: CloudAccount; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const fields = PROVIDER_FIELDS[account.provider] ?? [];
+  const [creds, setCreds] = useState<Record<string, string>>(
+    Object.fromEntries(fields.map(f => [f.key, '']))
+  );
+
+  const rotateMutation = useMutation({
+    mutationFn: () => api.patch(`/cloud-accounts/${account.id}/credentials`, { credentials: creds }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['cloud-accounts'] });
+      onClose();
+    },
+  });
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm" />
+      <div
+        className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-5">
+          <div>
+            <h3 className="font-semibold text-stone-900">Rotate credentials</h3>
+            <p className="text-xs text-stone-500 mt-0.5">{account.name} · {PROVIDER_META[account.provider]?.label}</p>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-lg text-stone-400 hover:text-stone-600 hover:bg-stone-100 transition-colors">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-3 mb-5">
+          {fields.map(f => (
+            <div key={f.key}>
+              <label className="block text-xs font-medium text-stone-700 mb-1">{f.label}</label>
+              <input
+                type={f.type ?? 'text'}
+                value={creds[f.key]}
+                onChange={e => setCreds({ ...creds, [f.key]: e.target.value })}
+                placeholder={`Enter new ${f.label.toLowerCase()}`}
+                className="w-full border border-stone-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          ))}
+        </div>
+
+        {rotateMutation.isError && (
+          <p className="text-xs text-red-600 mb-3">Failed to verify credentials. Please check and try again.</p>
+        )}
+
+        <div className="flex gap-2">
+          <button
+            onClick={() => rotateMutation.mutate()}
+            disabled={rotateMutation.isPending || fields.some(f => !creds[f.key])}
+            className="flex-1 flex items-center justify-center gap-2 bg-stone-900 text-white text-sm font-semibold py-2.5 rounded-xl hover:bg-stone-700 transition-colors disabled:opacity-50"
+          >
+            {rotateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+            Verify & rotate
+          </button>
+          <button
+            onClick={onClose}
+            className="px-4 py-2.5 text-sm font-medium text-stone-600 bg-stone-100 hover:bg-stone-200 rounded-xl transition-colors"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function SettingsCloudAccountsPage() {
   const queryClient = useQueryClient();
+  const [rotatingAccount, setRotatingAccount] = useState<CloudAccount | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['cloud-accounts'],
@@ -125,8 +219,15 @@ export default function SettingsCloudAccountsPage() {
                     {account.lastSyncAt && <span>Synced {format(new Date(account.lastSyncAt), 'MMM d, HH:mm')}</span>}
                   </div>
                 </div>
-                <div className="flex items-center gap-3 flex-shrink-0">
+                <div className="flex items-center gap-2 flex-shrink-0">
                   <StatusBadge status={account.status} />
+                  <button
+                    onClick={() => setRotatingAccount(account)}
+                    title="Rotate credentials"
+                    className="p-1.5 text-stone-300 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                  </button>
                   <button
                     onClick={() => {
                       if (window.confirm(`Remove "${account.name}"? This cannot be undone.`)) {
@@ -142,6 +243,10 @@ export default function SettingsCloudAccountsPage() {
             );
           })}
         </div>
+      )}
+
+      {rotatingAccount && (
+        <RotateModal account={rotatingAccount} onClose={() => setRotatingAccount(null)} />
       )}
     </div>
   );

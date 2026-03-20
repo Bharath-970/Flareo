@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Req,
 } from '@nestjs/common';
@@ -58,6 +59,27 @@ export class CloudAccountsController {
     @CurrentUser() user: JwtUser,
   ) {
     return this.cloudAccountsService.findOne(id, user.organizationId);
+  }
+
+  @Patch(':id/credentials')
+  @Roles(Role.ADMIN, Role.FINANCE)
+  @HttpCode(HttpStatus.OK)
+  async rotateCredentials(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(SanitizationPipe) body: { credentials: Record<string, string> },
+    @CurrentUser() user: JwtUser,
+    @Req() req: Request,
+  ) {
+    const result = await this.cloudAccountsService.rotateCredentials(id, user.organizationId, body.credentials);
+    await this.auditLog.log({
+      organizationId: user.organizationId,
+      userId: user.sub,
+      action: 'cloud_account.rotate_credentials',
+      resourceType: 'CloudAccount',
+      resourceId: id,
+      ipAddress: req.ip,
+    });
+    return result;
   }
 
   @Delete(':id')

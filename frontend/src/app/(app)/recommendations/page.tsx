@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
@@ -9,6 +9,7 @@ import {
   Lightbulb, CheckCircle, XCircle, TrendingDown, AlertTriangle,
   Terminal, Info, X, ArrowRight, Zap,
 } from 'lucide-react';
+import { TableSkeleton } from '@/components/ui/Skeleton';
 
 interface Recommendation {
   id: string;
@@ -326,8 +327,10 @@ export default function RecommendationsPage() {
   const currency = organization?.currency ?? 'INR';
   const queryClient = useQueryClient();
   const [applyingRec, setApplyingRec] = useState<Recommendation | null>(null);
+  const [effortFilter, setEffortFilter] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<'savings' | 'priority'>('priority');
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['recommendations'],
     queryFn: async () => {
       const [recs, savings] = await Promise.all([
@@ -336,6 +339,7 @@ export default function RecommendationsPage() {
       ]);
       return { recommendations: recs.data.data, savingsTotal: savings.data.data.totalMonthlySavingsOpportunity };
     },
+    staleTime: 5 * 60_000,
   });
 
   const updateMutation = useMutation({
@@ -345,11 +349,28 @@ export default function RecommendationsPage() {
       void queryClient.invalidateQueries({ queryKey: ['recommendations'] });
       setApplyingRec(null);
     },
+    onError: () => setApplyingRec(null),
   });
 
-  if (isLoading) {
-    return <div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" /></div>;
-  }
+  const filteredRecs = useMemo(() => {
+    if (!data?.recommendations) return [];
+    return [...data.recommendations]
+      .filter((r) => effortFilter === null || r.effort === effortFilter)
+      .sort((a, b) =>
+        sortBy === 'savings'
+          ? b.estimatedMonthlySavings - a.estimatedMonthlySavings
+          : b.priority - a.priority,
+      );
+  }, [data?.recommendations, effortFilter, sortBy]);
+
+  if (isLoading) return <TableSkeleton rows={5} />;
+  if (isError) return (
+    <div className="flex flex-col items-center justify-center py-20 text-center">
+      <AlertTriangle className="h-10 w-10 text-red-400 mb-3" />
+      <p className="font-semibold text-gray-900">Failed to load recommendations</p>
+      <p className="text-sm text-gray-500 mt-1">Please refresh the page to try again.</p>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -371,8 +392,46 @@ export default function RecommendationsPage() {
         </div>
       )}
 
+      {/* Filters */}
+      {(data?.recommendations?.length ?? 0) > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-medium text-gray-500">Effort:</span>
+            {[null, 'LOW', 'MEDIUM', 'HIGH'].map((e) => (
+              <button
+                key={e ?? 'all'}
+                onClick={() => setEffortFilter(e)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                  effortFilter === e
+                    ? 'bg-stone-900 text-white'
+                    : 'bg-white border border-gray-200 text-gray-600 hover:border-gray-400'
+                }`}
+              >
+                {e === null ? 'All' : e.charAt(0) + e.slice(1).toLowerCase()}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5 ml-auto">
+            <span className="text-xs font-medium text-gray-500">Sort:</span>
+            {(['priority', 'savings'] as const).map((s) => (
+              <button
+                key={s}
+                onClick={() => setSortBy(s)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors capitalize ${
+                  sortBy === s
+                    ? 'bg-stone-900 text-white'
+                    : 'bg-white border border-gray-200 text-gray-600 hover:border-gray-400'
+                }`}
+              >
+                {s === 'savings' ? 'Highest savings' : 'Priority'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Recommendations list */}
-      {!data?.recommendations || data.recommendations.length === 0 ? (
+      {filteredRecs.length === 0 ? (
         <div className="bg-white border border-dashed border-gray-300 rounded-lg p-12 text-center">
           <Lightbulb className="h-12 w-12 text-gray-300 mx-auto mb-4" />
           <h3 className="text-lg font-medium text-gray-900">No recommendations yet</h3>
@@ -380,7 +439,7 @@ export default function RecommendationsPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {data.recommendations.map((rec) => (
+          {filteredRecs.map((rec) => (
             <div key={rec.id} className="bg-white border border-gray-200 rounded-lg p-5">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1 min-w-0">
@@ -430,6 +489,7 @@ export default function RecommendationsPage() {
       )}
 
       {/* Apply confirmation modal */}
+
       {applyingRec && (
         <ApplyModal
           rec={applyingRec}

@@ -1,13 +1,14 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import {
   LayoutDashboard, BarChart3, Cloud, Lightbulb,
   Target, FileText, Settings, LogOut, Zap,
-  Shield, Eye, Wrench, DollarSign,
+  Shield, Eye, Wrench, DollarSign, Bell, ScrollText,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/auth.store';
 import { api } from '@/lib/api';
@@ -26,6 +27,7 @@ const navItems = [
   { href: '/cloud-accounts', label: 'Cloud Accounts', icon: Cloud },
   { href: '/recommendations', label: 'Recommendations', icon: Lightbulb },
   { href: '/actions', label: 'Actions', icon: Zap },
+  { href: '/alerts', label: 'Alerts', icon: Bell },
   { href: '/budgets', label: 'Budgets', icon: Target },
   { href: '/reports', label: 'Reports', icon: FileText },
 ];
@@ -89,10 +91,12 @@ export function Sidebar() {
           >
             {/* Avatar */}
             {user.avatarUrl ? (
-              <img
+              <Image
                 src={user.avatarUrl}
                 alt="Profile"
-                className="h-9 w-9 rounded-xl object-cover flex-shrink-0"
+                width={36}
+                height={36}
+                className="rounded-xl object-cover flex-shrink-0"
               />
             ) : (
               <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
@@ -125,11 +129,25 @@ export function Sidebar() {
         {/* Divider */}
         <div className="h-px bg-stone-100 mx-1 mb-1" />
 
+        {role === Role.ADMIN && (
+          <Link
+            href="/settings/audit"
+            className={cn(
+              'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150',
+              pathname === '/settings/audit'
+                ? 'bg-blue-600 text-white'
+                : 'text-stone-500 hover:bg-stone-50 hover:text-stone-900',
+            )}
+          >
+            <ScrollText className="h-4 w-4 flex-shrink-0" />
+            Audit Log
+          </Link>
+        )}
         <Link
           href="/settings/billing"
           className={cn(
             'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150',
-            pathname.startsWith('/settings')
+            pathname.startsWith('/settings') && pathname !== '/settings/audit'
               ? 'bg-blue-600 text-white'
               : 'text-stone-500 hover:bg-stone-50 hover:text-stone-900',
           )}

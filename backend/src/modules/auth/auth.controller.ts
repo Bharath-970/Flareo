@@ -16,6 +16,7 @@ import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { VerifyEmailDto } from './dto/verify-email.dto';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -110,10 +111,10 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { ttl: 60000, limit: 10 } })
   async verifyEmail(
-    @Body() body: { otp: string },
+    @Body() dto: VerifyEmailDto,
     @CurrentUser() user: JwtUser,
   ) {
-    await this.authService.verifyEmail(user.sub, body.otp);
+    await this.authService.verifyEmail(user.sub, dto.otp);
     return { message: 'Email verified successfully' };
   }
 

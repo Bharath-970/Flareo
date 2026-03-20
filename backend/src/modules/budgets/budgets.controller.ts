@@ -8,6 +8,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  HttpException,
 } from '@nestjs/common';
 import { BudgetsService } from './budgets.service';
 import { CreateBudgetDto } from './dto/create-budget.dto';
@@ -46,5 +47,36 @@ export class BudgetsController {
     @CurrentUser() user: JwtUser,
   ) {
     await this.budgetsService.delete(id, user.organizationId);
+  }
+
+  // ── Alert endpoints ────────────────────────────────────────────────────
+
+  @Get('alerts/stats')
+  async getAlertStats(@CurrentUser() user: JwtUser) {
+    return this.budgetsService.getAlertStats(user.organizationId);
+  }
+
+  @Get('alerts')
+  async findAlerts(@CurrentUser() user: JwtUser) {
+    return this.budgetsService.findAlerts(user.organizationId);
+  }
+
+  @Post('alerts/read-all')
+  @HttpCode(HttpStatus.OK)
+  async markAllAlertsRead(@CurrentUser() user: JwtUser) {
+    return this.budgetsService.markAllAlertsRead(user.organizationId);
+  }
+
+  @Post('alerts/:id/read')
+  @HttpCode(HttpStatus.OK)
+  async markAlertRead(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtUser,
+  ) {
+    try {
+      return await this.budgetsService.markAlertRead(user.organizationId, id);
+    } catch {
+      throw new HttpException('Alert not found', HttpStatus.NOT_FOUND);
+    }
   }
 }

@@ -2,12 +2,18 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Patch,
   Post,
+  Res,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
+import { Response } from 'express';
+import { Throttle } from '@nestjs/throttler';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UsersService } from './users.service';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -35,7 +41,17 @@ export class UsersController {
     return this.usersService.update(user.sub, dto);
   }
 
+  @Delete('me')
+  @HttpCode(HttpStatus.OK)
+  async deleteMe(@CurrentUser() user: JwtUser, @Res({ passthrough: true }) res: Response) {
+    await this.usersService.deleteAccount(user.sub);
+    // Clear the auth cookie
+    res.clearCookie('token', { httpOnly: true, sameSite: 'strict', secure: process.env['NODE_ENV'] === 'production' });
+    return { success: true };
+  }
+
   @Post('me/avatar')
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_FILE_SIZE } }))
   async uploadAvatar(
     @CurrentUser() user: JwtUser,

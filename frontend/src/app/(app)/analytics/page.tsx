@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
 import { formatCurrency } from '@/lib/utils';
@@ -33,6 +33,12 @@ export default function AnalyticsPage() {
   const { organization } = useAuthStore();
   const currency = organization?.currency ?? 'INR';
   const [days, setDays] = useState(30);
+  const qc = useQueryClient();
+
+  const acknowledgeMutation = useMutation({
+    mutationFn: (id: string) => api.patch(`/analytics/anomalies/${id}/acknowledge`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['anomalies'] }),
+  });
 
   const endDate = format(new Date(), 'yyyy-MM-dd');
   const startDate = format(subDays(new Date(), days), 'yyyy-MM-dd');
@@ -45,6 +51,7 @@ export default function AnalyticsPage() {
       );
       return res.data.data;
     },
+    staleTime: 5 * 60_000,
   });
 
   const { data: breakdown } = useQuery({
@@ -55,6 +62,7 @@ export default function AnalyticsPage() {
       );
       return res.data.data;
     },
+    staleTime: 5 * 60_000,
   });
 
   const { data: forecast } = useQuery({
@@ -69,16 +77,18 @@ export default function AnalyticsPage() {
       }>('/analytics/forecast');
       return res.data.data;
     },
+    staleTime: 60 * 60_000, // forecasts rarely change, cache for 1 hour
   });
 
   const { data: anomalies } = useQuery({
     queryKey: ['anomalies'],
     queryFn: async () => {
       const res = await api.get<{
-        data: Array<{ id: string; service: string; date: string; severity: string; deviation: number; actualAmount: number; expectedAmount: number }>;
+        data: Array<{ id: string; service: string; date: string; severity: string; deviation: number; actualAmount: number; expectedAmount: number; isAcknowledged: boolean }>;
       }>('/analytics/anomalies');
       return res.data.data;
     },
+    staleTime: 5 * 60_000,
   });
 
   const severityColor: Record<string, string> = {
@@ -182,10 +192,13 @@ export default function AnalyticsPage() {
       {/* Anomalies */}
       {anomalies && anomalies.length > 0 && (
         <div className="bg-white rounded-lg border border-gray-200 p-6">
-          <h2 className="text-base font-semibold text-gray-900 mb-4">Cost Anomalies</h2>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-base font-semibold text-gray-900">Cost Anomalies</h2>
+            <span className="text-xs text-gray-400">{anomalies.filter((a) => !a.isAcknowledged).length} unacknowledged</span>
+          </div>
           <div className="space-y-2">
             {anomalies.slice(0, 5).map((a) => (
-              <div key={a.id} className="flex items-center gap-3 py-2 border-b border-gray-100 last:border-0">
+              <div key={a.id} className={`flex items-center gap-3 py-2 border-b border-gray-100 last:border-0 ${a.isAcknowledged ? 'opacity-50' : ''}`}>
                 <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${severityColor[a.severity] ?? 'bg-gray-100 text-gray-700'}`}>
                   {a.severity}
                 </span>
@@ -197,6 +210,15 @@ export default function AnalyticsPage() {
                   <p className="text-sm font-medium text-red-600">{formatCurrency(a.actualAmount, currency)}</p>
                   <p className="text-xs text-gray-400">Expected: {formatCurrency(a.expectedAmount, currency)}</p>
                 </div>
+                {!a.isAcknowledged && (
+                  <button
+                    onClick={() => acknowledgeMutation.mutate(a.id)}
+                    disabled={acknowledgeMutation.isPending}
+                    className="text-xs font-medium text-gray-500 hover:text-gray-800 border border-gray-200 hover:border-gray-400 px-2 py-1 rounded-lg transition-colors flex-shrink-0 disabled:opacity-50"
+                  >
+                    Dismiss
+                  </button>
+                )}
               </div>
             ))}
           </div>
