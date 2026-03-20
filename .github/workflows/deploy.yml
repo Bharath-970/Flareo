@@ -100,24 +100,48 @@ jobs:
       - name: Build frontend
         run: cd frontend && npx next build
 
-  # ─── Deploy Backend (Railway) ─────────────────────────────────────────────────
+  # ─── Deploy Backend (Azure App Service) ──────────────────────────────────────
   deploy-backend:
     name: Deploy Backend
     runs-on: ubuntu-latest
     needs: [build-backend, build-frontend]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    env:
-      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Railway CLI
-        if: env.RAILWAY_TOKEN != ''
-        run: npm install -g @railway/cli
+      - uses: pnpm/action-setup@v3
+        with:
+          version: 8
 
-      - name: Deploy to Railway
-        if: env.RAILWAY_TOKEN != ''
-        run: railway up --service backend --detach
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @flareo/shared build
+
+      - name: Generate Prisma client
+        run: pnpm --filter backend exec prisma generate
+
+      - name: Build backend
+        run: pnpm --filter backend build
+
+      - name: Create self-contained deployment package
+        run: |
+          pnpm --filter backend deploy --prod ./deploy-pkg
+          cp -r backend/dist ./deploy-pkg/dist
+          cp -r backend/prisma ./deploy-pkg/prisma
+
+      - name: Deploy to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: 'flareo-api'
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_C2C07D1A5E1D438B8F93F96339118BBE }}
+          package: ./deploy-pkg
 
   # ─── Deploy Frontend (Vercel) ─────────────────────────────────────────────────
   deploy-frontend:
