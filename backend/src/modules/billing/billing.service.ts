@@ -8,19 +8,20 @@ import Razorpay from 'razorpay';
 @Injectable()
 export class BillingService {
   private readonly logger = new Logger(BillingService.name);
-  private readonly razorpay: Razorpay;
+  private readonly razorpay: Razorpay | null;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
   ) {
-    this.razorpay = new Razorpay({
-      key_id: this.configService.get<string>('razorpay.keyId', ''),
-      key_secret: this.configService.get<string>('razorpay.keySecret', ''),
-    });
+    const keyId = this.configService.get<string>('razorpay.keyId', '');
+    this.razorpay = keyId
+      ? new Razorpay({ key_id: keyId, key_secret: this.configService.get<string>('razorpay.keySecret', '') })
+      : null;
   }
 
   async createSubscription(organizationId: string, tier: PlanTier) {
+    if (!this.razorpay) throw new BadRequestException('Billing is not configured');
     const planConfig = PLAN_CONFIGS[tier];
     const planId = this.getPlanId(tier);
 
