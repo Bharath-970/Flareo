@@ -136,11 +136,15 @@ jobs:
           cp -r backend/dist ./deploy-pkg/dist
           cp -r backend/prisma ./deploy-pkg/prisma
 
+      - name: Login to Azure
+        uses: azure/login@v1
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
       - name: Deploy to Azure App Service
         uses: azure/webapps-deploy@v3
         with:
           app-name: 'flareo-api'
-          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_C2C07D1A5E1D438B8F93F96339118BBE }}
           package: ./deploy-pkg
 
   # ─── Deploy Frontend (Vercel) ─────────────────────────────────────────────────
