@@ -4,10 +4,11 @@ import { withSentryConfig } from '@sentry/nextjs';
 const nextConfig = {
   reactStrictMode: true,
   async rewrites() {
+    const apiBase = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
     return [
       {
         source: '/api/v1/:path*',
-        destination: 'http://localhost:3000/api/v1/:path*',
+        destination: `${apiBase}/api/v1/:path*`,
       },
     ];
   },
@@ -37,7 +38,7 @@ const nextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://checkout.razorpay.com",
               "frame-src https://api.razorpay.com",
-              "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com",
+              "connect-src 'self' https://api.flareo.in https://api.razorpay.com https://lumberjack.razorpay.com",
               "img-src 'self' data: https://avatars.githubusercontent.com https://lh3.googleusercontent.com https://epcqghieikhdyjittytq.supabase.co",
               "style-src 'self' 'unsafe-inline'",
               "font-src 'self'",
