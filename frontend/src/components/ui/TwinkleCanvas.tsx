@@ -10,9 +10,9 @@ export function TwinkleCanvas() {
     if (!canvas) return;
     const ctx = canvas.getContext('2d')!;
 
-    const GRID = 36;
-    const BASE_ALPHA = 0.55;
-    const TWINKLE_DURATION = 1800;
+    const GRID = 48;
+    const BASE_ALPHA = 0.12;
+    const TWINKLE_DURATION = 2400;
 
     let W = 0, H = 0;
     type Dot = { x: number; y: number; phase: number; speed: number; twinkling: boolean };
@@ -52,11 +52,11 @@ export function TwinkleCanvas() {
       for (const d of dots) {
         if (d.twinkling) d.phase = (d.phase + dt * d.speed * 2.5) % (Math.PI * 2);
         const alpha = d.twinkling
-          ? BASE_ALPHA + Math.sin(d.phase) * 0.4
+          ? BASE_ALPHA + Math.sin(d.phase) * 0.1
           : BASE_ALPHA;
         ctx.beginPath();
-        ctx.arc(d.x, d.y, 1.5, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(90,85,75,${Math.max(0.15, alpha).toFixed(3)})`;
+        ctx.arc(d.x, d.y, 1, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(90,85,75,${Math.max(0.05, alpha).toFixed(3)})`;
         ctx.fill();
       }
       rafId = requestAnimationFrame(frame);

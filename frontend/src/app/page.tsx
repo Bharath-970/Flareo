@@ -619,7 +619,7 @@ function Hero() {
             Start for free
             <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
           </Link>
-          <Link href="/login"
+          <Link href="/demo"
             className="inline-flex items-center justify-center gap-2 text-stone-700 font-semibold text-sm px-7 py-3.5 rounded-full border border-stone-200 hover:border-stone-400 bg-white/80 transition-colors w-full sm:w-auto">
             View demo
           </Link>
