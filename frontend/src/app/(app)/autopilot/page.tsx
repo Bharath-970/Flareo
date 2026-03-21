@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
@@ -64,11 +64,30 @@ const MODES = [
   },
 ] as const;
 
-export default function AutopilotSettingsPage() {
+const MODE_EXPLANATION: Record<string, { headline: string; detail: string; cls: string }> = {
+  SAFE: {
+    headline: 'Flareo queues actions but waits 48 hours before executing.',
+    detail: 'Only targets instances idle 14+ days, CPU < 0.5%, zero network traffic, and reversible only. You get an email at T+0 and again at T+47h. Cancel any time during the window.',
+    cls: 'bg-blue-50 border-blue-100 dark:bg-blue-950/20 dark:border-blue-900/40 text-blue-800 dark:text-blue-300',
+  },
+  CONSERVATIVE: {
+    headline: 'Flareo suggests — you approve, it executes immediately.',
+    detail: 'Targets resources idle 7+ days with confidence ≥ 80. Reversible actions only. No delay after approval — runs immediately once you confirm. You stay in control of every decision.',
+    cls: 'bg-green-50 border-green-100 dark:bg-green-950/20 dark:border-green-900/40 text-green-800 dark:text-green-300',
+  },
+  AGGRESSIVE: {
+    headline: 'Flareo acts automatically — no approval needed.',
+    detail: 'Executes any action with confidence ≥ 60, including irreversible ones. Fastest savings, highest autonomy. Recommended only after Flareo has proven itself on your infrastructure.',
+    cls: 'bg-orange-50 border-orange-100 dark:bg-orange-950/20 dark:border-orange-900/40 text-orange-800 dark:text-orange-300',
+  },
+};
+
+export default function AutopilotPage() {
   const { organization } = useAuthStore();
   const orgId = organization?.id;
   const queryClient = useQueryClient();
   const [killConfirm, setKillConfirm] = useState(false);
+  const [sliderValue, setSliderValue] = useState(1);
 
   const { data: settings, isLoading } = useQuery<AutopilotSettings>({
     queryKey: ['autopilot-settings', orgId],
@@ -76,16 +95,33 @@ export default function AutopilotSettingsPage() {
     enabled: !!orgId,
   });
 
+  // Sync slider with server value on load
+  useEffect(() => {
+    if (settings) setSliderValue(settings.autopilotDailyLimit);
+  }, [settings?.autopilotDailyLimit]);
+
   const { data: protectedResources = [] } = useQuery<ProtectedResource[]>({
     queryKey: ['protected-resources'],
     queryFn: () => api.get('/cloud-actions/protected-resources').then((r) => r.data.data),
   });
 
+  // Optimistic update — instant UI, revert on error
   const updateMutation = useMutation({
     mutationFn: (patch: Partial<Pick<AutopilotSettings, 'autoApproveMode' | 'autopilotDailyLimit'>>) =>
       api.patch(`/organizations/${orgId}/autopilot`, patch),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['autopilot-settings'] });
+    onMutate: async (patch) => {
+      await queryClient.cancelQueries({ queryKey: ['autopilot-settings', orgId] });
+      const prev = queryClient.getQueryData<AutopilotSettings>(['autopilot-settings', orgId]);
+      queryClient.setQueryData<AutopilotSettings>(['autopilot-settings', orgId], (old) =>
+        old ? { ...old, ...patch } : old,
+      );
+      return { prev };
+    },
+    onError: (_err, _patch, context) => {
+      if (context?.prev) queryClient.setQueryData(['autopilot-settings', orgId], context.prev);
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['autopilot-settings', orgId] });
     },
   });
 
@@ -93,7 +129,7 @@ export default function AutopilotSettingsPage() {
     mutationFn: () => api.post(`/organizations/${orgId}/autopilot/kill`),
     onSuccess: () => {
       setKillConfirm(false);
-      void queryClient.invalidateQueries({ queryKey: ['autopilot-settings'] });
+      void queryClient.invalidateQueries({ queryKey: ['autopilot-settings', orgId] });
       void queryClient.invalidateQueries({ queryKey: ['cloud-actions'] });
     },
   });
@@ -113,14 +149,15 @@ export default function AutopilotSettingsPage() {
 
   const currentMode = settings.autoApproveMode;
   const isPaused = !!settings.autopilotPausedAt;
+  const modeExplanation = MODE_EXPLANATION[currentMode];
 
   return (
-    <div className="max-w-3xl space-y-8">
+    <div className="max-w-2xl space-y-8 py-2">
       <div>
-        <h2 className="text-xl font-bold text-stone-900 dark:text-gray-100 flex items-center gap-2">
-          <Bot className="h-5 w-5 text-blue-500" />
+        <h1 className="text-2xl font-bold text-stone-900 dark:text-gray-100 flex items-center gap-2">
+          <Bot className="h-6 w-6 text-blue-500" />
           Autopilot
-        </h2>
+        </h1>
         <p className="text-sm text-stone-500 dark:text-gray-400 mt-1">
           Let Flareo automatically fix waste on your behalf — with full control.
         </p>
@@ -137,12 +174,12 @@ export default function AutopilotSettingsPage() {
         </div>
       )}
 
-      {/* Kill switch active notice */}
+      {/* Kill switch paused notice */}
       {isPaused && (
         <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800">
           <AlertTriangle className="h-4 w-4 text-yellow-600 flex-shrink-0" />
           <p className="text-sm text-yellow-700 dark:text-yellow-400">
-            <span className="font-bold">Autopilot was paused</span> — all pending automated actions were returned to manual review.
+            <span className="font-bold">Autopilot was paused</span> — all pending automated actions returned to manual review.
             Enable a mode below to resume.
           </p>
         </div>
@@ -158,7 +195,6 @@ export default function AutopilotSettingsPage() {
               <button
                 key={key}
                 onClick={() => updateMutation.mutate({ autoApproveMode: key })}
-                disabled={updateMutation.isPending}
                 className={`flex items-start gap-4 p-4 rounded-xl border-2 text-left transition-all ${
                   isActive ? activeColor : `${color} hover:border-stone-300 dark:hover:border-gray-600`
                 }`}
@@ -183,6 +219,14 @@ export default function AutopilotSettingsPage() {
         </div>
       </div>
 
+      {/* Mode explanation — appears instantly on mode switch */}
+      {modeExplanation && (
+        <div className={`px-4 py-3 rounded-xl border ${modeExplanation.cls}`}>
+          <p className="text-sm font-semibold">{modeExplanation.headline}</p>
+          <p className="text-xs mt-1 opacity-80">{modeExplanation.detail}</p>
+        </div>
+      )}
+
       {/* Daily limit slider */}
       {currentMode !== 'DISABLED' && (
         <div>
@@ -198,12 +242,14 @@ export default function AutopilotSettingsPage() {
               min={1}
               max={20}
               step={1}
-              value={settings.autopilotDailyLimit}
-              onChange={(e) => updateMutation.mutate({ autopilotDailyLimit: parseInt(e.target.value) })}
+              value={sliderValue}
+              onChange={(e) => setSliderValue(parseInt(e.target.value))}
+              onMouseUp={(e) => updateMutation.mutate({ autopilotDailyLimit: parseInt((e.target as HTMLInputElement).value) })}
+              onTouchEnd={() => updateMutation.mutate({ autopilotDailyLimit: sliderValue })}
               className="flex-1 accent-blue-600"
             />
             <span className="text-sm font-bold text-stone-900 dark:text-gray-100 w-20 text-right">
-              {settings.autopilotDailyLimit} / day
+              {sliderValue} / day
             </span>
           </div>
           <p className="text-xs text-stone-400 dark:text-gray-500 mt-1">
@@ -212,7 +258,7 @@ export default function AutopilotSettingsPage() {
         </div>
       )}
 
-      {/* First action gate status */}
+      {/* First action gate */}
       {currentMode !== 'DISABLED' && !settings.autopilotFirstActionConfirmed && (
         <div className="flex items-start gap-3 p-4 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-800">
           <Lock className="h-4 w-4 text-blue-500 mt-0.5 flex-shrink-0" />
@@ -232,16 +278,13 @@ export default function AutopilotSettingsPage() {
           Flareo will never create actions against these resources. Use this for production fallbacks, DR instances, and critical batch jobs.
         </p>
 
-        {/* Over-protection warning — shown at 3+ protected resources */}
         {protectedResources.length >= 3 && (
           <div className="flex items-start gap-2 px-3 py-2.5 mb-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
             <AlertTriangle className="h-3.5 w-3.5 text-amber-500 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">
-                Protecting too many resources may reduce savings
-              </p>
+              <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Protecting too many resources may reduce savings</p>
               <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
-                Flareo can only flag waste on resources it can see. Review your protected list to ensure critical-only resources are shielded.
+                Flareo can only flag waste on resources it can see. Review your list to ensure only critical resources are shielded.
               </p>
             </div>
           </div>
@@ -251,28 +294,20 @@ export default function AutopilotSettingsPage() {
           <div className="px-4 py-6 rounded-xl border-2 border-dashed border-stone-200 dark:border-gray-700 text-center">
             <Shield className="h-6 w-6 text-stone-300 dark:text-gray-600 mx-auto mb-2" />
             <p className="text-sm text-stone-400 dark:text-gray-500">No protected resources.</p>
-            <p className="text-xs text-stone-300 dark:text-gray-600 mt-0.5">
-              Shield resources from the Actions page to add them here.
-            </p>
+            <p className="text-xs text-stone-300 dark:text-gray-600 mt-0.5">Shield resources from the Actions page to add them here.</p>
           </div>
         ) : (
           <div className="space-y-2">
             {protectedResources.map((r) => (
-              <div
-                key={r.id}
-                className="flex items-center gap-3 px-4 py-3 rounded-xl bg-white dark:bg-gray-900 border border-stone-100 dark:border-gray-800"
-              >
+              <div key={r.id} className="flex items-center gap-3 px-4 py-3 rounded-xl bg-white dark:bg-gray-900 border border-stone-100 dark:border-gray-800">
                 <Shield className="h-4 w-4 text-blue-400 flex-shrink-0" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-mono text-stone-900 dark:text-gray-100 truncate">{r.resourceId}</p>
-                  <p className="text-xs text-stone-400 dark:text-gray-500">
-                    {r.cloudProvider}{r.label ? ` · ${r.label}` : ''}
-                  </p>
+                  <p className="text-xs text-stone-400 dark:text-gray-500">{r.cloudProvider}{r.label ? ` · ${r.label}` : ''}</p>
                 </div>
                 <button
                   onClick={() => removeProtectedMutation.mutate(r.id)}
                   disabled={removeProtectedMutation.isPending}
-                  title="Remove protection (Admin only)"
                   className="p-1.5 text-stone-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-all"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -287,7 +322,7 @@ export default function AutopilotSettingsPage() {
       <div className="pt-4 border-t border-stone-100 dark:border-gray-800">
         <h3 className="text-sm font-semibold text-red-600 dark:text-red-400 mb-1">Emergency Stop</h3>
         <p className="text-xs text-stone-500 dark:text-gray-400 mb-3">
-          Instantly pause all automation and return every approved/executing action to manual review. Use this if you suspect a bad recommendation batch.
+          Instantly pause all automation and return every approved/executing action to manual review.
         </p>
 
         {!killConfirm ? (
@@ -302,9 +337,7 @@ export default function AutopilotSettingsPage() {
         ) : (
           <div className="flex items-center gap-3 p-4 rounded-xl bg-red-50 dark:bg-red-950/30 border-2 border-red-200 dark:border-red-800">
             <AlertTriangle className="h-4 w-4 text-red-500 flex-shrink-0" />
-            <p className="text-sm text-red-700 dark:text-red-400 flex-1 font-medium">
-              This will stop all automation immediately. Confirm?
-            </p>
+            <p className="text-sm text-red-700 dark:text-red-400 flex-1 font-medium">This will stop all automation immediately. Confirm?</p>
             <div className="flex gap-2">
               <button
                 onClick={() => killMutation.mutate()}
