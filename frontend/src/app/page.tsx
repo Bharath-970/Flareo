@@ -9,6 +9,7 @@ import {
   Lock, Cookie, Key, CheckCircle2,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 const ScrollStory = dynamic(() => import('@/components/ScrollStory').then(m => m.ScrollStory), {
   ssr: false,
@@ -68,7 +69,7 @@ function Navbar() {
       <nav
         className={`transition-all duration-300 ${
           scrolled
-            ? 'max-w-5xl mx-auto bg-white/90 backdrop-blur-md shadow-lg border border-stone-200/80 rounded-2xl'
+            ? 'max-w-5xl mx-auto bg-white/90 dark:bg-gray-900/90 backdrop-blur-md shadow-lg border border-stone-200/80 dark:border-gray-700/80 rounded-2xl'
             : 'bg-transparent'
         }`}
       >
@@ -78,25 +79,26 @@ function Navbar() {
           <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center">
             <Zap className="h-3.5 w-3.5 text-white" />
           </div>
-          <span className="text-lg font-bold tracking-tight text-stone-900">Flareo</span>
+          <span className="text-lg font-bold tracking-tight text-stone-900 dark:text-white">Flareo</span>
         </Link>
 
         {/* Center — nav links (always true-centered) */}
         <div className="hidden md:flex items-center justify-center gap-8">
           {[['Features', '#features'], ['About', '#about']].map(([label, href]) => (
             <a key={label} href={href}
-              className="text-sm font-medium text-stone-500 hover:text-stone-900 transition-colors">
+              className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors">
               {label}
             </a>
           ))}
           <Link href="/pricing"
-            className="text-sm font-medium text-stone-500 hover:text-stone-900 transition-colors">
+            className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors">
             Pricing
           </Link>
         </div>
 
-        {/* Right — auth buttons */}
+        {/* Right — theme toggle + auth buttons */}
         <div className="hidden md:flex items-center gap-3 justify-self-end">
+          <ThemeToggle />
           <Link href="/login"
             className="text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-full transition-all shadow-[0_0_16px_rgba(37,99,235,0.5)] hover:shadow-[0_0_24px_rgba(37,99,235,0.7)]">
             Sign in
@@ -119,12 +121,13 @@ function Navbar() {
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.2 }}
-            className="md:hidden bg-white border-t border-stone-100 px-6 pb-5 space-y-1"
+            className="md:hidden bg-white dark:bg-gray-900 border-t border-stone-100 dark:border-gray-800 px-6 pb-5 space-y-1"
           >
             {[['Features', '#features'], ['Pricing', '/pricing'], ['About', '#about']].map(([label, href]) => (
               <a key={label} href={href} onClick={() => setMenuOpen(false)}
-                className="block py-2.5 text-sm font-medium text-stone-700">{label}</a>
+                className="block py-2.5 text-sm font-medium text-stone-700 dark:text-gray-300">{label}</a>
             ))}
+            <div className="py-1"><ThemeToggle /></div>
             <div className="pt-3 flex flex-col gap-2">
               <Link href="/login" onClick={() => setMenuOpen(false)}
                 className="text-sm font-semibold text-white bg-blue-600 px-5 py-2.5 rounded-full text-center shadow-[0_0_16px_rgba(37,99,235,0.5)]">Sign in</Link>
@@ -551,7 +554,7 @@ function Hero() {
     <section
       ref={heroRef}
       onMouseMove={onMouseMove}
-      className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-[#FAFAF7] pt-16"
+      className="relative min-h-screen flex flex-col items-center justify-center overflow-hidden bg-[#FAFAF7] dark:bg-gray-950 pt-16"
     >
       {/* E: Storm tint — blue-grey overlay that fades on scroll */}
       <motion.div
@@ -574,9 +577,9 @@ function Hero() {
       </div>
 
       {/* Dot grid */}
-      <div className="absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70 pointer-events-none z-[4]" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70 dark:opacity-20 pointer-events-none z-[4]" />
       {/* Fade to bg at bottom */}
-      <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#FAFAF7] to-transparent pointer-events-none z-[4]" />
+      <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-[#FAFAF7] dark:from-gray-950 to-transparent pointer-events-none z-[4]" />
 
       {/* Shooting stars */}
       <ShootingStars />
@@ -590,7 +593,7 @@ function Hero() {
           initial={{ opacity: 0, y: 28 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.75, delay: 0.25, ease: [0.25, 0.46, 0.45, 0.94] }}
-          className="font-serif text-5xl sm:text-6xl md:text-7xl font-bold text-stone-900 leading-[1.08] tracking-tight mb-5"
+          className="font-serif text-5xl sm:text-6xl md:text-7xl font-bold text-stone-900 dark:text-gray-100 leading-[1.08] tracking-tight mb-5"
         >
           Stop overpaying<br />
           <TypewriterText />
@@ -601,7 +604,7 @@ function Hero() {
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.65, delay: 0.42 }}
-          className="text-base sm:text-lg text-stone-500 max-w-xl mx-auto leading-relaxed mb-5"
+          className="text-base sm:text-lg text-stone-500 dark:text-gray-400 max-w-xl mx-auto leading-relaxed mb-5"
         >
           Flareo unifies your AWS, GCP, Azure & DigitalOcean spend into one intelligent platform —
           with anomaly detection, forecasting, and actionable savings recommendations.
@@ -620,7 +623,7 @@ function Hero() {
             <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
           </Link>
           <Link href="/demo"
-            className="inline-flex items-center justify-center gap-2 text-stone-700 font-semibold text-sm px-7 py-3.5 rounded-full border border-stone-200 hover:border-stone-400 bg-white/80 transition-colors w-full sm:w-auto">
+            className="inline-flex items-center justify-center gap-2 text-stone-700 dark:text-gray-300 font-semibold text-sm px-7 py-3.5 rounded-full border border-stone-200 dark:border-gray-700 hover:border-stone-400 dark:hover:border-gray-500 bg-white/80 dark:bg-gray-800/80 transition-colors w-full sm:w-auto">
             View demo
           </Link>
         </motion.div>
@@ -644,9 +647,9 @@ function Hero() {
           className="mt-14 relative mx-auto max-w-3xl"
         >
           <div className="absolute -inset-6 bg-blue-400/10 rounded-3xl blur-3xl" />
-          <div className="relative bg-white rounded-2xl border border-stone-200 shadow-2xl shadow-stone-900/10 overflow-hidden">
+          <div className="relative bg-white dark:bg-gray-900 rounded-2xl border border-stone-200 dark:border-gray-700 shadow-2xl shadow-stone-900/10 overflow-hidden">
             {/* Window chrome */}
-            <div className="flex items-center gap-1.5 px-4 py-3 bg-stone-50 border-b border-stone-100">
+            <div className="flex items-center gap-1.5 px-4 py-3 bg-stone-50 dark:bg-gray-800 border-b border-stone-100 dark:border-gray-700">
               <div className="h-2.5 w-2.5 rounded-full bg-red-400" />
               <div className="h-2.5 w-2.5 rounded-full bg-yellow-400" />
               <div className="h-2.5 w-2.5 rounded-full bg-green-400" />
@@ -715,8 +718,8 @@ function Hero() {
 /* ─── Providers ──────────────────────────────────────────────────────── */
 function ProvidersStrip() {
   return (
-    <FadeIn className="relative py-12 border-y border-stone-100 bg-white">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70" />
+    <FadeIn className="relative py-12 border-y border-stone-100 dark:border-gray-800 bg-white dark:bg-gray-900">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70 dark:opacity-20" />
       <div className="relative max-w-3xl mx-auto px-6 text-center">
         <p className="text-[11px] font-semibold text-stone-400 uppercase tracking-widest mb-7">
           Works with your cloud providers
@@ -724,7 +727,7 @@ function ProvidersStrip() {
         <div className="flex flex-wrap items-center justify-center gap-10 md:gap-16">
 
           {/* Amazon AWS */}
-          <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 transition-colors group">
+          <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 dark:text-gray-500 dark:hover:text-gray-300 transition-colors group">
             <svg className="h-6 w-6" viewBox="0 0 80 48" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M22.9 20.6c0 .8.1 1.4.2 1.9.2.4.4.9.8 1.4.1.2.2.4.2.5 0 .2-.1.4-.4.6l-1.4 1c-.2.1-.4.2-.5.2-.2 0-.4-.1-.6-.3-.3-.3-.5-.6-.7-1-.2-.4-.4-.8-.6-1.3-1.5 1.8-3.4 2.7-5.6 2.7-1.6 0-2.9-.5-3.8-1.4-.9-.9-1.4-2.1-1.4-3.6 0-1.6.6-2.9 1.7-3.8 1.1-.9 2.6-1.4 4.5-1.4.6 0 1.3.1 2 .2.7.1 1.4.3 2.2.5v-1.4c0-1.4-.3-2.4-.9-3-.6-.6-1.6-.9-3-.9-.7 0-1.3.1-2 .3-.7.2-1.3.4-2 .7-.3.1-.5.2-.6.2-.2 0-.3-.1-.3-.4v-1.1c0-.3 0-.4.2-.5.2-.1.4-.3.8-.4.7-.3 1.4-.5 2.3-.7.9-.2 1.8-.3 2.8-.3 2.1 0 3.6.5 4.6 1.4 1 .9 1.5 2.4 1.5 4.3v5.6zm-7.7 2.9c.6 0 1.3-.1 2-.4.7-.3 1.3-.7 1.8-1.4.3-.4.5-.8.6-1.3.1-.5.2-1.1.2-1.8v-.9c-.5-.1-1.1-.2-1.7-.3-.6-.1-1.2-.1-1.8-.1-1.2 0-2.1.2-2.7.7-.6.5-.9 1.2-.9 2.1 0 .8.2 1.5.7 1.9.4.4 1 .5 1.8.5zm14.7 2c-.3 0-.5-.1-.6-.2-.1-.1-.3-.4-.4-.7l-4.5-14.9c-.1-.4-.2-.6-.2-.8 0-.3.1-.4.4-.4h1.8c.3 0 .5.1.7.2.1.1.2.4.3.7l3.2 12.7 3-12.7c.1-.4.2-.6.3-.7.1-.1.4-.2.7-.2h1.4c.3 0 .5.1.7.2.1.1.2.4.3.7l3 12.8 3.3-12.8c.1-.4.2-.6.3-.7.1-.1.4-.2.7-.2h1.7c.3 0 .4.1.4.4 0 .1 0 .2-.1.3 0 .1-.1.3-.2.6l-4.6 14.9c-.1.4-.3.6-.4.7-.1.1-.3.2-.6.2h-1.5c-.3 0-.5-.1-.7-.2-.1-.1-.2-.4-.3-.7l-3-12.3-3 12.3c-.1.4-.2.6-.3.7-.1.1-.4.2-.7.2h-1.5zm24.6.5c-.9 0-1.8-.1-2.7-.3-.9-.2-1.5-.4-2-.7-.3-.2-.5-.4-.5-.6v-1.1c0-.3.1-.4.4-.4.1 0 .2 0 .4.1l.6.3c.8.4 1.7.7 2.6.9.9.2 1.8.3 2.8.3 1.4 0 2.5-.3 3.3-.8.8-.5 1.2-1.2 1.2-2.2 0-.6-.2-1.1-.6-1.5-.4-.4-1.2-.8-2.2-1.1l-3.2-1c-1.6-.5-2.8-1.2-3.5-2.2-.7-1-1.1-2.1-1.1-3.3 0-1 .2-1.8.6-2.6.4-.7 1-1.3 1.7-1.8.7-.5 1.5-.8 2.4-1.1.9-.2 1.9-.3 2.9-.3.5 0 1 0 1.6.1.5.1 1 .2 1.5.3.4.1.8.2 1.2.4.4.1.7.3.8.4.2.1.3.2.4.3.1.1.1.3.1.5v1c0 .3-.1.5-.4.5-.1 0-.4-.1-.7-.3-.9-.4-2-.6-3.3-.6-1.3 0-2.2.2-2.9.7-.7.5-1 1.1-1 2 0 .6.2 1.1.7 1.5.4.4 1.3.8 2.5 1.2l3.1 1c1.6.5 2.7 1.2 3.4 2.1.7.9 1 1.9 1 3.1 0 1-.2 1.9-.7 2.7-.4.8-1 1.4-1.8 2-.7.5-1.6.9-2.6 1.2-1.1.2-2.1.4-3.2.4z" fill="currentColor"/>
               <path d="M68.5 35.5c-7.7 5.7-18.9 8.7-28.5 8.7-13.5 0-25.6-5-34.8-13.3-.7-.6-.1-1.5.8-1 9.9 5.8 22.2 9.2 34.8 9.2 8.5 0 17.9-1.8 26.5-5.4 1.3-.6 2.4.8 1.2 1.8z" fill="#F90" />
@@ -734,7 +737,7 @@ function ProvidersStrip() {
           </div>
 
           {/* Google Cloud */}
-          <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 transition-colors group">
+          <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 dark:text-gray-500 dark:hover:text-gray-300 transition-colors group">
             <svg className="h-5 w-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
               <path d="M12.19 2.38a9.344 9.344 0 0 0-9.234 6.893C.9 9.703-.055 11.865.005 14.29A7.66 7.66 0 0 0 7.625 22h12.481a6.944 6.944 0 0 0 6.946-6.175 7.04 7.04 0 0 0-3.12-6.535c.027-.242.046-.484.046-.73a7.2 7.2 0 0 0-11.788-5.562z" fill="#4285F4"/>
               <path d="M12.19 2.38c3.98 0 7.2 3.22 7.2 7.2 0 .246-.019.488-.046.73a7.04 7.04 0 0 1 3.12 6.535A6.944 6.944 0 0 1 15.52 23H12v-1h3.52a5.944 5.944 0 0 0 5.95-5.292 6.04 6.04 0 0 0-2.814-5.66l-.43-.263.07-.503c.034-.244.054-.489.054-.732 0-3.425-2.775-6.2-6.2-6.2a6.2 6.2 0 0 0-5.992 4.614l-.179.672-.688-.079a5.34 5.34 0 0 0-.594-.033 5.66 5.66 0 0 0-5.655 5.339A6.66 6.66 0 0 0 7.625 21H12v1H7.625A7.66 7.66 0 0 1 0 14.29C-.055 11.865.9 9.703 2.956 9.273A9.344 9.344 0 0 1 12.19 2.38z" fill="#34A853"/>
@@ -743,7 +746,7 @@ function ProvidersStrip() {
           </div>
 
           {/* Microsoft Azure */}
-          <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 transition-colors group">
+          <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 dark:text-gray-500 dark:hover:text-gray-300 transition-colors group">
             <svg className="h-5 w-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
               <path d="M13.05 4.24L6.56 19.05l11.59.01-2.82-3.49a328.54 328.54 0 0 1-3.28-4.11c1.16-.83 4.97-5.55 5.79-6.63L13.05 4.24zm-2.33.21L4.35 7.87 1 18.4l4.8.01c-.02-.57 3.02-7.67 4.92-13.96zM11.72 4.45l.3 1.03-.3-1.03z" fill="#0078D4"/>
             </svg>
@@ -751,7 +754,7 @@ function ProvidersStrip() {
           </div>
 
           {/* DigitalOcean */}
-          <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 transition-colors group">
+          <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 dark:text-gray-500 dark:hover:text-gray-300 transition-colors group">
             <svg className="h-5 w-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
               <path d="M12.04 0C5.408 0 .04 5.367.04 12c0 6.628 5.368 12 11.998 12 6.632 0 12-5.372 12-12 0-6.633-5.368-12-12-12zm0 21.588v-3.744c3.217 0 5.756-3.264 4.484-6.628-.46-1.208-1.44-2.19-2.65-2.65-3.36-1.272-6.626 1.267-6.626 4.483H3.508C3.508 7.38 8.303 2.924 14.004 3.42c4.18.364 7.61 3.796 7.974 7.975.496 5.7-3.96 10.494-9.938 10.194z" fill="#0080FF"/>
             </svg>
@@ -907,7 +910,7 @@ function FeatureModal({ feature, onClose }: { feature: Feature; onClose: () => v
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 12 }}
         transition={{ duration: 0.22, ease: [0.25, 0.46, 0.45, 0.94] }}
-        className="relative bg-white rounded-2xl shadow-2xl shadow-stone-900/20 w-full max-w-lg max-h-[85vh] overflow-y-auto"
+        className="relative bg-white dark:bg-gray-900 rounded-2xl shadow-2xl shadow-stone-900/20 w-full max-w-lg max-h-[85vh] overflow-y-auto"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
@@ -916,11 +919,11 @@ function FeatureModal({ feature, onClose }: { feature: Feature; onClose: () => v
             <div className={`inline-flex p-2.5 rounded-xl ${feature.color}`}>
               <feature.icon className="h-5 w-5" />
             </div>
-            <h3 className="font-semibold text-stone-900 text-lg">{feature.title}</h3>
+            <h3 className="font-semibold text-stone-900 dark:text-gray-100 text-lg">{feature.title}</h3>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-600 hover:bg-stone-100 transition-colors"
+            className="p-1.5 rounded-lg text-stone-400 hover:text-stone-600 hover:bg-stone-100 dark:hover:bg-gray-800 transition-colors"
           >
             <X className="h-4 w-4" />
           </button>
@@ -930,7 +933,7 @@ function FeatureModal({ feature, onClose }: { feature: Feature; onClose: () => v
           {/* Problem */}
           <div>
             <p className="text-[11px] font-semibold text-stone-400 uppercase tracking-widest mb-2">The problem</p>
-            <p className="text-stone-600 text-sm leading-relaxed">{feature.detail.problem}</p>
+            <p className="text-stone-600 dark:text-gray-300 text-sm leading-relaxed">{feature.detail.problem}</p>
           </div>
 
           {/* How it works */}
@@ -940,16 +943,16 @@ function FeatureModal({ feature, onClose }: { feature: Feature; onClose: () => v
               {feature.detail.how.map((point, i) => (
                 <li key={i} className="flex items-start gap-2.5">
                   <CheckCircle2 className="h-4 w-4 text-emerald-500 mt-0.5 shrink-0" />
-                  <span className="text-stone-600 text-sm leading-relaxed">{point}</span>
+                  <span className="text-stone-600 dark:text-gray-300 text-sm leading-relaxed">{point}</span>
                 </li>
               ))}
             </ul>
           </div>
 
           {/* Outcome */}
-          <div className="bg-stone-50 rounded-xl px-4 py-3.5 border border-stone-100">
-            <p className="text-[11px] font-semibold text-stone-400 uppercase tracking-widest mb-1.5">The outcome</p>
-            <p className="text-stone-700 text-sm leading-relaxed font-medium">{feature.detail.outcome}</p>
+          <div className="bg-stone-50 dark:bg-gray-800 rounded-xl px-4 py-3.5 border border-stone-100 dark:border-gray-700">
+            <p className="text-[11px] font-semibold text-stone-400 dark:text-gray-500 uppercase tracking-widest mb-1.5">The outcome</p>
+            <p className="text-stone-700 dark:text-gray-200 text-sm leading-relaxed font-medium">{feature.detail.outcome}</p>
           </div>
 
           <Link
@@ -968,12 +971,12 @@ function Features() {
   const [activeFeature, setActiveFeature] = useState<Feature | null>(null);
 
   return (
-    <section id="features" className="relative py-28 bg-[#FAFAF7]">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70" />
+    <section id="features" className="relative py-28 bg-[#FAFAF7] dark:bg-gray-950">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70 dark:opacity-20" />
       <div className="relative max-w-6xl mx-auto px-6">
         <FadeUp className="text-center mb-16 max-w-2xl mx-auto">
           <p className="text-[11px] font-semibold text-blue-600 uppercase tracking-widest mb-3">Features</p>
-          <h2 className="font-serif text-4xl md:text-5xl font-bold text-stone-900 leading-tight">
+          <h2 className="font-serif text-4xl md:text-5xl font-bold text-stone-900 dark:text-gray-100 leading-tight">
             Everything you need to control<br />
             <span className="italic">cloud costs at scale.</span>
           </h2>
@@ -982,15 +985,15 @@ function Features() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {features.map((f, i) => (
             <FadeUp key={f.title} delay={i * 0.07}>
-              <div className="group bg-white rounded-2xl p-7 border border-stone-100 hover:border-stone-200 hover:shadow-lg hover:shadow-stone-900/5 transition-all duration-300 h-full flex flex-col">
+              <div className="group bg-white dark:bg-gray-900 rounded-2xl p-7 border border-stone-100 dark:border-gray-800 hover:border-stone-200 dark:hover:border-gray-700 hover:shadow-lg hover:shadow-stone-900/5 transition-all duration-300 h-full flex flex-col">
                 <div className={`inline-flex p-2.5 rounded-xl ${f.color} mb-5 self-start`}>
                   <f.icon className="h-5 w-5" />
                 </div>
-                <h3 className="font-semibold text-stone-900 text-[15px] mb-2">{f.title}</h3>
-                <p className="text-stone-500 text-sm leading-relaxed flex-1">{f.description}</p>
+                <h3 className="font-semibold text-stone-900 dark:text-gray-100 text-[15px] mb-2">{f.title}</h3>
+                <p className="text-stone-500 dark:text-gray-400 text-sm leading-relaxed flex-1">{f.description}</p>
                 <button
                   onClick={() => setActiveFeature(f)}
-                  className="mt-5 flex items-center gap-1 text-sm font-semibold text-stone-900 opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="mt-5 flex items-center gap-1 text-sm font-semibold text-stone-900 dark:text-gray-100 opacity-0 group-hover:opacity-100 transition-opacity"
                 >
                   Learn more <ArrowRight className="h-3.5 w-3.5" />
                 </button>
@@ -1068,12 +1071,12 @@ const plans = [
 
 function Pricing() {
   return (
-    <section id="pricing" className="relative py-28 bg-[#FAFAF7]">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70" />
+    <section id="pricing" className="relative py-28 bg-[#FAFAF7] dark:bg-gray-950">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70 dark:opacity-20" />
       <div className="relative max-w-6xl mx-auto px-6">
         <FadeUp className="text-center mb-14 max-w-lg mx-auto">
           <p className="text-[11px] font-semibold text-blue-600 uppercase tracking-widest mb-3">Pricing</p>
-          <h2 className="font-serif text-4xl md:text-5xl font-bold text-stone-900 leading-tight">
+          <h2 className="font-serif text-4xl md:text-5xl font-bold text-stone-900 dark:text-gray-100 leading-tight">
             Simple, <span className="italic">transparent</span> pricing.
           </h2>
           <p className="mt-4 text-stone-500 text-sm">
@@ -1087,7 +1090,7 @@ function Pricing() {
               <div className={`relative rounded-2xl p-8 h-full flex flex-col ${
                 plan.highlighted
                   ? 'bg-stone-900 text-white ring-2 ring-stone-900 shadow-2xl shadow-stone-900/25'
-                  : 'bg-white border border-stone-200'
+                  : 'bg-white dark:bg-gray-900 border border-stone-200 dark:border-gray-700'
               }`}>
                 {plan.highlighted && (
                   <div className="absolute -top-3.5 inset-x-0 flex justify-center">
@@ -1100,7 +1103,7 @@ function Pricing() {
                     {plan.name}
                   </p>
                   <div className="flex items-baseline gap-1.5 mb-2">
-                    <span className={`font-serif text-4xl font-bold ${plan.highlighted ? 'text-white' : 'text-stone-900'}`}>
+                    <span className={`font-serif text-4xl font-bold ${plan.highlighted ? 'text-white' : 'text-stone-900 dark:text-gray-100'}`}>
                       {plan.price}
                     </span>
                   </div>
@@ -1114,7 +1117,7 @@ function Pricing() {
                   {plan.features.map(f => (
                     <li key={f} className="flex items-center gap-2.5">
                       <Check className={`h-4 w-4 flex-shrink-0 ${plan.highlighted ? 'text-blue-400' : 'text-blue-600'}`} />
-                      <span className={`text-sm ${plan.highlighted ? 'text-stone-300' : 'text-stone-600'}`}>{f}</span>
+                      <span className={`text-sm ${plan.highlighted ? 'text-stone-300' : 'text-stone-600 dark:text-gray-400'}`}>{f}</span>
                     </li>
                   ))}
                 </ul>
@@ -1150,15 +1153,15 @@ function About() {
   ];
 
   return (
-    <section id="about" className="relative py-28 bg-white border-t border-stone-100">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70" />
+    <section id="about" className="relative py-28 bg-white dark:bg-gray-900 border-t border-stone-100 dark:border-gray-800">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70 dark:opacity-20" />
       <div className="relative max-w-6xl mx-auto px-6">
         <FadeUp className="text-center mb-16 max-w-2xl mx-auto">
           <p className="text-[11px] font-semibold text-blue-600 uppercase tracking-widest mb-3">About</p>
-          <h2 className="font-serif text-4xl md:text-5xl font-bold text-stone-900 leading-tight">
+          <h2 className="font-serif text-4xl md:text-5xl font-bold text-stone-900 dark:text-gray-100 leading-tight">
             Why we built <span className="italic">Flareo.</span>
           </h2>
-          <p className="mt-5 text-stone-500 text-base leading-relaxed">
+          <p className="mt-5 text-stone-500 dark:text-gray-400 text-base leading-relaxed">
             Cloud bills are opaque, unpredictable, and painful. We built Flareo
             because every team deserves clear visibility into where their money goes —
             and a straight path to spending less of it.
@@ -1170,8 +1173,8 @@ function About() {
             <FadeUp key={p.title} delay={i * 0.1}>
               <div className="flex flex-col gap-3">
                 <div className="h-px w-10 bg-blue-600" />
-                <h3 className="font-semibold text-stone-900 text-lg">{p.title}</h3>
-                <p className="text-stone-500 text-sm leading-relaxed">{p.body}</p>
+                <h3 className="font-semibold text-stone-900 dark:text-gray-100 text-lg">{p.title}</h3>
+                <p className="text-stone-500 dark:text-gray-400 text-sm leading-relaxed">{p.body}</p>
               </div>
             </FadeUp>
           ))}
@@ -1184,15 +1187,15 @@ function About() {
 /* ─── Final CTA ──────────────────────────────────────────────────────── */
 function FinalCTA() {
   return (
-    <section className="relative py-28 bg-white">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70" />
+    <section className="relative py-28 bg-white dark:bg-gray-900">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70 dark:opacity-20" />
       <div className="relative max-w-2xl mx-auto px-6 text-center">
         <FadeUp>
-          <h2 className="font-serif text-5xl md:text-6xl font-bold text-stone-900 leading-[1.1] mb-5">
+          <h2 className="font-serif text-5xl md:text-6xl font-bold text-stone-900 dark:text-gray-100 leading-[1.1] mb-5">
             Ready to cut your<br />
             <span className="italic text-blue-600">cloud bill?</span>
           </h2>
-          <p className="text-stone-500 text-base mb-9">
+          <p className="text-stone-500 dark:text-gray-400 text-base mb-9">
             Join teams already saving thousands every month with Flareo.
           </p>
           <Link href="/register"
@@ -1208,7 +1211,7 @@ function FinalCTA() {
               { Icon: ShieldCheck, label: 'Rate-limited auth' },
               { Icon: Key, label: 'Credential verified at connect' },
             ].map(b => (
-              <span key={b.label} className="flex items-center gap-1.5 text-[11px] text-stone-500">
+              <span key={b.label} className="flex items-center gap-1.5 text-[11px] text-stone-500 dark:text-gray-400">
                 <b.Icon className="h-3 w-3 text-stone-400" strokeWidth={2} />
                 {b.label}
               </span>

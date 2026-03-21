@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
+import { useTheme } from 'next-themes';
 import { api } from '@/lib/api';
 import { formatCurrency, formatPercent } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
@@ -60,7 +61,9 @@ function getGreeting(firstName: string) {
 
 export default function DashboardPage() {
   const { organization, user } = useAuthStore();
+  const { theme } = useTheme();
   const currency = organization?.currency ?? 'INR';
+  const isDark = theme === 'dark';
 
   const { data: summary, isLoading: summaryLoading } = useQuery({
     queryKey: ['dashboard-summary'],
@@ -107,16 +110,19 @@ export default function DashboardPage() {
   const unreadAlerts = alertStats?.unread ?? 0;
   const top5Alerts = recentAlerts.slice(0, 5);
 
+  const gridColor = isDark ? '#374151' : '#f0f0f0';
+  const axisColor = isDark ? '#9ca3af' : '#666';
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <p className={`flex items-center gap-1.5 text-sm font-medium text-stone-400 mb-0.5`}>
+        <p className={`flex items-center gap-1.5 text-sm font-medium text-stone-400 dark:text-gray-500 mb-0.5`}>
           <greeting.Icon className={`h-4 w-4 ${greeting.color}`} strokeWidth={1.5} />
           {greeting.text}
         </p>
-        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-        <p className="text-gray-500 mt-1">Your cloud spending overview</p>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Dashboard</h1>
+        <p className="text-gray-500 dark:text-gray-400 mt-1">Your cloud spending overview</p>
       </div>
 
       {/* KPI Cards */}
@@ -158,19 +164,19 @@ export default function DashboardPage() {
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Cost Trend */}
-        <div className="lg:col-span-2 bg-white rounded-lg border border-gray-200 p-6">
-          <h2 className="text-base font-semibold text-gray-900 mb-4">Cost Trend (Last 30 Days)</h2>
+        <div className="lg:col-span-2 bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
+          <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100 mb-4">Cost Trend (Last 30 Days)</h2>
           {trend && trend.length > 0 ? (
             <ResponsiveContainer width="100%" height={220}>
               <LineChart data={trend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
                 <XAxis
                   dataKey="date"
-                  tick={{ fontSize: 11 }}
+                  tick={{ fontSize: 11, fill: axisColor }}
                   tickFormatter={(d: string) => d.slice(5)}
                 />
                 <YAxis
-                  tick={{ fontSize: 11 }}
+                  tick={{ fontSize: 11, fill: axisColor }}
                   tickCount={5}
                   tickFormatter={(v: number) => {
                     if (v === 0) return '₹0';
@@ -180,6 +186,11 @@ export default function DashboardPage() {
                 />
                 <Tooltip
                   formatter={(value: number) => [formatCurrency(value, currency), 'Spend']}
+                  contentStyle={{
+                    backgroundColor: isDark ? '#1f2937' : '#fff',
+                    borderColor: isDark ? '#374151' : '#e5e7eb',
+                    color: isDark ? '#f9fafb' : '#111827',
+                  }}
                 />
                 <Line
                   type="monotone"
@@ -196,8 +207,8 @@ export default function DashboardPage() {
         </div>
 
         {/* Service Breakdown */}
-        <div className="bg-white rounded-lg border border-gray-200 p-6">
-          <h2 className="text-base font-semibold text-gray-900 mb-4">Top Services</h2>
+        <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
+          <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100 mb-4">Top Services</h2>
           {summary?.topServices && summary.topServices.length > 0 ? (
             <div className="space-y-3">
               {summary.topServices.map((s, i) => (
@@ -208,8 +219,8 @@ export default function DashboardPage() {
                   />
                   <div className="flex-1 min-w-0">
                     <div className="flex justify-between items-center">
-                      <p className="text-sm text-gray-700 truncate">{s.service}</p>
-                      <p className="text-sm font-medium text-gray-900 ml-2">
+                      <p className="text-sm text-gray-700 dark:text-gray-300 truncate">{s.service}</p>
+                      <p className="text-sm font-medium text-gray-900 dark:text-gray-100 ml-2">
                         {formatCurrency(s.amount, currency)}
                       </p>
                     </div>
@@ -224,22 +235,22 @@ export default function DashboardPage() {
       </div>
 
       {/* Recent Alerts */}
-      <div className="bg-white rounded-lg border border-gray-200 p-6">
+      <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-semibold text-gray-900">Recent Alerts</h2>
-          <Link href="/alerts" className="text-sm font-medium text-blue-600 hover:text-blue-800 flex items-center gap-1">
+          <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">Recent Alerts</h2>
+          <Link href="/alerts" className="text-sm font-medium text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 flex items-center gap-1">
             View all <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 
         {top5Alerts.length === 0 ? (
           <div className="flex items-center gap-3 py-4">
-            <div className="h-9 w-9 rounded-xl bg-emerald-50 flex items-center justify-center flex-shrink-0">
+            <div className="h-9 w-9 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center flex-shrink-0">
               <ShieldCheck className="h-4.5 w-4.5 text-emerald-500" />
             </div>
             <div>
-              <p className="text-sm font-medium text-stone-900">No active alerts</p>
-              <p className="text-xs text-stone-400">All budgets are within their thresholds.</p>
+              <p className="text-sm font-medium text-stone-900 dark:text-gray-100">No active alerts</p>
+              <p className="text-xs text-stone-400 dark:text-gray-500">All budgets are within their thresholds.</p>
             </div>
           </div>
         ) : (
@@ -248,21 +259,23 @@ export default function DashboardPage() {
               <div
                 key={alert.id}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-xl ${
-                  alert.isRead ? 'bg-stone-50' : 'bg-yellow-50 border border-yellow-100'
+                  alert.isRead
+                    ? 'bg-stone-50 dark:bg-gray-800'
+                    : 'bg-yellow-50 border border-yellow-100 dark:bg-yellow-950/30 dark:border-yellow-900/50'
                 }`}
               >
                 <AlertTriangle
-                  className={`h-4 w-4 flex-shrink-0 ${alert.isRead ? 'text-stone-400' : 'text-yellow-500'}`}
+                  className={`h-4 w-4 flex-shrink-0 ${alert.isRead ? 'text-stone-400 dark:text-gray-500' : 'text-yellow-500'}`}
                 />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-stone-900 truncate">
+                  <p className="text-sm font-medium text-stone-900 dark:text-gray-100 truncate">
                     {alert.alertRule.budget.name}
                   </p>
-                  <p className="text-xs text-stone-500 truncate">{alert.message}</p>
+                  <p className="text-xs text-stone-500 dark:text-gray-400 truncate">{alert.message}</p>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {!alert.isRead && <span className="h-1.5 w-1.5 rounded-full bg-yellow-500" />}
-                  <span className="text-xs text-stone-400">
+                  <span className="text-xs text-stone-400 dark:text-gray-500">
                     {formatDistanceToNow(new Date(alert.firedAt), { addSuffix: true })}
                   </span>
                 </div>
@@ -273,11 +286,11 @@ export default function DashboardPage() {
       </div>
 
       {/* Quick Actions */}
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-start gap-3">
+      <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/50 rounded-lg p-4 flex items-start gap-3">
         <Lightbulb className="h-5 w-5 text-blue-500 mt-0.5 flex-shrink-0" />
         <div>
-          <p className="text-sm font-medium text-blue-900">Get started</p>
-          <p className="text-sm text-blue-700 mt-0.5">
+          <p className="text-sm font-medium text-blue-900 dark:text-blue-300">Get started</p>
+          <p className="text-sm text-blue-700 dark:text-blue-400 mt-0.5">
             Connect your cloud accounts to start tracking costs.{' '}
             <a href="/cloud-accounts/new" className="underline font-medium">
               Add cloud account →
@@ -327,13 +340,13 @@ function StatCard({
   orbitPeriod?: number;
 }) {
   return (
-    <div className="relative bg-white rounded-lg border border-gray-200 p-5 hover:border-stone-300 transition-colors overflow-hidden">
+    <div className="relative bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-5 hover:border-stone-300 dark:hover:border-gray-600 transition-colors overflow-hidden">
       {orbitPeriod && <OrbitRing period={orbitPeriod} />}
       <div className="relative flex items-center justify-between mb-3">
-        <p className="text-sm font-medium text-gray-500">{title}</p>
+        <p className="text-sm font-medium text-gray-500 dark:text-gray-400">{title}</p>
         {icon}
       </div>
-      <p className="relative text-2xl font-bold text-gray-900">{value}</p>
+      <p className="relative text-2xl font-bold text-gray-900 dark:text-gray-100">{value}</p>
       <p className={`relative text-xs mt-1 ${subtitleColor}`}>{subtitle}</p>
     </div>
   );

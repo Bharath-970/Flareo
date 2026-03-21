@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useTheme } from 'next-themes';
 
 export function TwinkleCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { resolvedTheme } = useTheme();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -13,6 +15,8 @@ export function TwinkleCanvas() {
     const GRID = 48;
     const BASE_ALPHA = 0.12;
     const TWINKLE_DURATION = 2400;
+    // Light mode: warm gray dots. Dark mode: lighter silver dots.
+    const dotColor = resolvedTheme === 'dark' ? '180,175,165' : '90,85,75';
 
     let W = 0, H = 0;
     type Dot = { x: number; y: number; phase: number; speed: number; twinkling: boolean };
@@ -56,7 +60,7 @@ export function TwinkleCanvas() {
           : BASE_ALPHA;
         ctx.beginPath();
         ctx.arc(d.x, d.y, 1, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(90,85,75,${Math.max(0.05, alpha).toFixed(3)})`;
+        ctx.fillStyle = `rgba(${dotColor},${Math.max(0.05, alpha).toFixed(3)})`;
         ctx.fill();
       }
       rafId = requestAnimationFrame(frame);
@@ -68,7 +72,7 @@ export function TwinkleCanvas() {
       clearInterval(interval);
       window.removeEventListener('resize', resize);
     };
-  }, []);
+  }, [resolvedTheme]);
 
   return (
     <canvas
