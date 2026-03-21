@@ -30,7 +30,7 @@ const navItems = [
   { href: '/alerts', label: 'Alerts', icon: Bell },
   { href: '/budgets', label: 'Budgets', icon: Target },
   { href: '/reports', label: 'Reports', icon: FileText },
-  { href: '/settings/autopilot', label: 'Autopilot', icon: Bot },
+  { href: '/autopilot', label: 'Autopilot', icon: Bot },
 ];
 
 export function Sidebar() {
@@ -148,7 +148,7 @@ export function Sidebar() {
           href="/settings/billing"
           className={cn(
             'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-150',
-            pathname.startsWith('/settings') && pathname !== '/settings/audit' && pathname !== '/settings/autopilot'
+            pathname.startsWith('/settings') && pathname !== '/settings/audit'
               ? 'bg-blue-600 text-white'
               : 'text-stone-500 hover:bg-stone-50 hover:text-stone-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100',
           )}

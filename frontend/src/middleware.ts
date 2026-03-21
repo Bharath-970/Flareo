@@ -11,6 +11,7 @@ const PROTECTED_PREFIXES = [
   '/reports',
   '/settings',
   '/onboarding',
+  '/autopilot',
 ];
 
 function isTokenExpired(token: string): boolean {
@@ -48,5 +49,6 @@ export const config = {
     '/reports/:path*',
     '/settings/:path*',
     '/onboarding/:path*',
+    '/autopilot/:path*',
   ],
 };
