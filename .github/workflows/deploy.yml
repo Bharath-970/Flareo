@@ -132,13 +132,25 @@ jobs:
 
       - name: Create self-contained deployment package
         run: |
-          pnpm --filter backend deploy --prod ./deploy-pkg
-          cp -r backend/dist ./deploy-pkg/dist
-          cp -r backend/prisma ./deploy-pkg/prisma
-          # Resolve pnpm symlinks into real files so Azure can extract them
-          cp -rL ./deploy-pkg/node_modules ./deploy-pkg/node_modules_real
-          rm -rf ./deploy-pkg/node_modules
-          mv ./deploy-pkg/node_modules_real ./deploy-pkg/node_modules
+          mkdir -p deploy-pkg
+          cp -r backend/dist deploy-pkg/dist
+          cp -r backend/prisma deploy-pkg/prisma
+
+          # Create package.json without workspace dep (npm can't resolve it)
+          node -e "
+            const pkg = require('./backend/package.json');
+            delete pkg.dependencies['@flareo/shared'];
+            delete pkg.devDependencies;
+            require('fs').writeFileSync('./deploy-pkg/package.json', JSON.stringify(pkg, null, 2));
+          "
+
+          # Manually place @flareo/shared in node_modules
+          mkdir -p deploy-pkg/node_modules/@flareo/shared
+          cp -r packages/shared/src deploy-pkg/node_modules/@flareo/shared/src
+          cp packages/shared/package.json deploy-pkg/node_modules/@flareo/shared/package.json
+
+          # Install all other production deps with npm (flat, no symlinks)
+          cd deploy-pkg && npm install --production --legacy-peer-deps
 
       - name: Login to Azure
         uses: azure/login@v1
