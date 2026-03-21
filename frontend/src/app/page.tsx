@@ -83,15 +83,15 @@ function Navbar() {
         </Link>
 
         {/* Center — nav links (always true-centered) */}
-        <div className="hidden md:flex items-center justify-center gap-8">
-          {[['Features', '#features'], ['About', '#about']].map(([label, href]) => (
+        <div className="hidden md:flex items-center justify-center gap-5">
+          {[['How It Works', '#how-it-works'], ['Use Cases', '#use-cases'], ['Results', '#results']].map(([label, href]) => (
             <a key={label} href={href}
-              className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors">
+              className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors whitespace-nowrap">
               {label}
             </a>
           ))}
           <Link href="/pricing"
-            className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors">
+            className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors whitespace-nowrap">
             Pricing
           </Link>
         </div>
@@ -123,9 +123,12 @@ function Navbar() {
             transition={{ duration: 0.2 }}
             className="md:hidden bg-white dark:bg-gray-900 border-t border-stone-100 dark:border-gray-800 px-6 pb-5 space-y-1"
           >
-            {[['Features', '#features'], ['Pricing', '/pricing'], ['About', '#about']].map(([label, href]) => (
-              <a key={label} href={href} onClick={() => setMenuOpen(false)}
-                className="block py-2.5 text-sm font-medium text-stone-700 dark:text-gray-300">{label}</a>
+            {[['How It Works', '#how-it-works'], ['Use Cases', '#use-cases'], ['Results', '#results'], ['Pricing', '/pricing']].map(([label, href]) => (
+              href.startsWith('#')
+                ? <a key={label} href={href} onClick={() => setMenuOpen(false)}
+                    className="block py-2.5 text-sm font-medium text-stone-700 dark:text-gray-300">{label}</a>
+                : <Link key={label} href={href} onClick={() => setMenuOpen(false)}
+                    className="block py-2.5 text-sm font-medium text-stone-700 dark:text-gray-300">{label}</Link>
             ))}
             <div className="py-1"><ThemeToggle /></div>
             <div className="pt-3 flex flex-col gap-2">
@@ -1012,6 +1015,136 @@ function Features() {
   );
 }
 
+/* ─── How It Works ───────────────────────────────────────────────────── */
+const HOW_STEPS = [
+  { num: '01', title: 'Connect your cloud account', desc: '2 minutes. Read-only IAM role. We never touch your infra without approval.', color: 'text-blue-200', icon: Cloud, iconCls: 'bg-blue-50 text-blue-600' },
+  { num: '02', title: 'Flareo scans for waste',      desc: 'Our engine analyzes idle resources, reserved instance gaps, and rightsizing across every account.', color: 'text-violet-200', icon: TrendingDown, iconCls: 'bg-violet-50 text-violet-600' },
+  { num: '03', title: 'See exactly what\'s wrong',   desc: 'Every recommendation includes evidence — resource ID, last activity, daily waste, and a confidence score.', color: 'text-amber-200', icon: BarChart3, iconCls: 'bg-amber-50 text-amber-600' },
+  { num: '04', title: 'Approve once. Done.',         desc: 'Click approve and Flareo executes. Or set Autopilot — it handles routine cleanup automatically.', color: 'text-green-200', icon: ShieldCheck, iconCls: 'bg-green-50 text-green-600' },
+  { num: '05', title: 'Watch savings compound',      desc: 'Every dollar recovered is tracked on your dashboard. Every action is logged, reversible, and audited.', color: 'text-rose-200', icon: FileText, iconCls: 'bg-rose-50 text-rose-600' },
+];
+
+function HowItWorks() {
+  return (
+    <section id="how-it-works" className="relative py-28 bg-white dark:bg-gray-900 border-t border-stone-100 dark:border-gray-800">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70 dark:opacity-20" />
+      <div className="relative max-w-6xl mx-auto px-6">
+        <FadeUp className="text-center mb-14 max-w-2xl mx-auto">
+          <p className="text-[11px] font-semibold text-blue-600 uppercase tracking-widest mb-3">How It Works</p>
+          <h2 className="font-serif text-4xl md:text-5xl font-bold text-stone-900 dark:text-gray-100 leading-tight">
+            From connected to saving<br />
+            <span className="italic">in under 10 minutes.</span>
+          </h2>
+        </FadeUp>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-10">
+          {HOW_STEPS.map((s, i) => {
+            const Icon = s.icon;
+            return (
+              <FadeUp key={s.num} delay={i * 0.07}>
+                <div className="bg-[#FAFAF7] dark:bg-gray-800 rounded-2xl p-6 border border-stone-100 dark:border-gray-700 h-full flex flex-col gap-3">
+                  <span className={`text-5xl font-black leading-none select-none ${s.color}`}>{s.num}</span>
+                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${s.iconCls}`}>
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <p className="font-semibold text-stone-900 dark:text-gray-100 text-sm leading-snug">{s.title}</p>
+                  <p className="text-stone-500 dark:text-gray-400 text-xs leading-relaxed">{s.desc}</p>
+                </div>
+              </FadeUp>
+            );
+          })}
+        </div>
+        <FadeUp className="text-center">
+          <Link href="/how-it-works" className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-blue-700 transition-colors">
+            See the full walkthrough <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </FadeUp>
+      </div>
+    </section>
+  );
+}
+
+/* ─── Use Cases ──────────────────────────────────────────────────────── */
+const USE_CASE_PAINS = [
+  { role: 'Startup CTO',           pain: '"We\'re spending $12k/month on AWS. I have no idea where it goes."',   badge: 'bg-blue-100 text-blue-700' },
+  { role: 'Engineering Team',      pain: '"Someone left a GPU instance running for 6 weeks."',                    badge: 'bg-green-100 text-green-700' },
+  { role: 'Finance / FinOps',      pain: '"The cloud bill is different every month. I can\'t forecast it."',      badge: 'bg-violet-100 text-violet-700' },
+  { role: 'Scale-up / Platform',   pain: '"We have 14 AWS accounts. Nobody has full visibility."',                badge: 'bg-orange-100 text-orange-700' },
+];
+
+function UseCases() {
+  return (
+    <section id="use-cases" className="relative py-28 bg-[#FAFAF7] dark:bg-gray-950">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70 dark:opacity-20" />
+      <div className="relative max-w-6xl mx-auto px-6">
+        <FadeUp className="text-center mb-14 max-w-2xl mx-auto">
+          <p className="text-[11px] font-semibold text-blue-600 uppercase tracking-widest mb-3">Use Cases</p>
+          <h2 className="font-serif text-4xl md:text-5xl font-bold text-stone-900 dark:text-gray-100 leading-tight">
+            We've seen every version<br />
+            <span className="italic">of this problem.</span>
+          </h2>
+        </FadeUp>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-10">
+          {USE_CASE_PAINS.map((c, i) => (
+            <FadeUp key={c.role} delay={i * 0.07}>
+              <div className="bg-white dark:bg-gray-900 rounded-2xl p-7 border border-stone-100 dark:border-gray-800 h-full">
+                <span className={`inline-block text-xs font-semibold px-2.5 py-1 rounded-full mb-4 ${c.badge}`}>{c.role}</span>
+                <blockquote className="text-stone-800 dark:text-gray-100 font-semibold text-base leading-snug">{c.pain}</blockquote>
+              </div>
+            </FadeUp>
+          ))}
+        </div>
+        <FadeUp className="text-center">
+          <Link href="/use-cases" className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-blue-700 transition-colors">
+            See how Flareo solves each one <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </FadeUp>
+      </div>
+    </section>
+  );
+}
+
+/* ─── Results ────────────────────────────────────────────────────────── */
+const RESULT_STATS = [
+  { value: '32%', label: 'Average cloud spend reduction in first 90 days', color: 'text-blue-600' },
+  { value: '4.2h', label: 'From connect to first recommendation', color: 'text-violet-600' },
+  { value: '$0', label: 'Cost of mistakes — every action is reversible', color: 'text-green-600' },
+];
+
+function Results() {
+  return (
+    <section id="results" className="relative py-28 bg-white dark:bg-gray-900 border-t border-stone-100 dark:border-gray-800">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle,#b8b4aa_1px,transparent_1px)] bg-[size:32px_32px] bg-center opacity-70 dark:opacity-20" />
+      <div className="relative max-w-6xl mx-auto px-6">
+        <FadeUp className="text-center mb-14 max-w-2xl mx-auto">
+          <p className="text-[11px] font-semibold text-blue-600 uppercase tracking-widest mb-3">Results</p>
+          <h2 className="font-serif text-4xl md:text-5xl font-bold text-stone-900 dark:text-gray-100 leading-tight">
+            Cloud waste is real.<br />
+            <span className="italic">The math doesn't lie.</span>
+          </h2>
+          <p className="mt-4 text-stone-500 dark:text-gray-400 text-base">
+            Here's why Flareo consistently finds savings that billing dashboards miss.
+          </p>
+        </FadeUp>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-10">
+          {RESULT_STATS.map((s, i) => (
+            <FadeUp key={s.value} delay={i * 0.07}>
+              <div className="bg-[#FAFAF7] dark:bg-gray-800 rounded-2xl p-8 border border-stone-100 dark:border-gray-700 text-center h-full">
+                <div className={`text-6xl font-black mb-3 ${s.color}`}>{s.value}</div>
+                <p className="text-stone-500 dark:text-gray-400 text-sm leading-relaxed">{s.label}</p>
+              </div>
+            </FadeUp>
+          ))}
+        </div>
+        <FadeUp className="text-center">
+          <Link href="/results" className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-blue-700 transition-colors">
+            See the full proof <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </FadeUp>
+      </div>
+    </section>
+  );
+}
+
 /* ─── Stats ──────────────────────────────────────────────────────────── */
 const stats = [
   { value: '5 min', label: 'Avg. time to first insight', sub: 'From sign-up to live data' },
@@ -1260,6 +1393,9 @@ export default function LandingPage() {
       <ProvidersStrip />
       <Features />
       <ScrollStory />
+      <HowItWorks />
+      <UseCases />
+      <Results />
       <Stats />
       <Pricing />
       <About />

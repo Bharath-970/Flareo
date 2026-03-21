@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
@@ -88,6 +88,7 @@ export default function AutopilotPage() {
   const queryClient = useQueryClient();
   const [killConfirm, setKillConfirm] = useState(false);
   const [sliderValue, setSliderValue] = useState(1);
+  const isDragging = useRef(false);
 
   const { data: settings, isLoading } = useQuery<AutopilotSettings>({
     queryKey: ['autopilot-settings', orgId],
@@ -95,9 +96,9 @@ export default function AutopilotPage() {
     enabled: !!orgId,
   });
 
-  // Sync slider with server value on load
+  // Sync slider with server value only when not dragging
   useEffect(() => {
-    if (settings) setSliderValue(settings.autopilotDailyLimit);
+    if (settings && !isDragging.current) setSliderValue(settings.autopilotDailyLimit);
   }, [settings?.autopilotDailyLimit]);
 
   const { data: protectedResources = [] } = useQuery<ProtectedResource[]>({
@@ -244,9 +245,17 @@ export default function AutopilotPage() {
               step={1}
               value={sliderValue}
               onChange={(e) => setSliderValue(parseInt(e.target.value))}
-              onMouseUp={(e) => updateMutation.mutate({ autopilotDailyLimit: parseInt((e.target as HTMLInputElement).value) })}
-              onTouchEnd={() => updateMutation.mutate({ autopilotDailyLimit: sliderValue })}
-              className="flex-1 accent-blue-600"
+              onMouseDown={() => { isDragging.current = true; }}
+              onMouseUp={(e) => {
+                isDragging.current = false;
+                updateMutation.mutate({ autopilotDailyLimit: parseInt((e.target as HTMLInputElement).value) });
+              }}
+              onTouchStart={() => { isDragging.current = true; }}
+              onTouchEnd={() => {
+                isDragging.current = false;
+                updateMutation.mutate({ autopilotDailyLimit: sliderValue });
+              }}
+              className="flex-1 accent-blue-600 cursor-grab active:cursor-grabbing"
             />
             <span className="text-sm font-bold text-stone-900 dark:text-gray-100 w-20 text-right">
               {sliderValue} / day
