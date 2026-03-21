@@ -192,8 +192,8 @@ export function ScrollStory() {
         </div>
 
         {/* Step text */}
-        <div className="absolute inset-y-0 left-0 flex items-center pl-16 md:pl-24">
-          <div className="relative h-72 w-[340px]">
+        <div className="absolute inset-y-0 left-0 flex items-center pl-6 md:pl-24 pr-6 md:pr-0 w-full md:w-auto">
+          <div className="relative h-72 w-full md:w-[340px]">
             {STEPS.map((step, i) => (
               <motion.div
                 key={i}
@@ -228,8 +228,8 @@ export function ScrollStory() {
           </div>
         </div>
 
-        {/* Right-side preview cards */}
-        <div className="absolute inset-y-0 right-0 w-[42%] flex items-center justify-center pr-12">
+        {/* Right-side preview cards — hidden on mobile */}
+        <div className="hidden md:flex absolute inset-y-0 right-0 w-[42%] items-center justify-center pr-12">
 
           {/* Step 1 — mini dashboard */}
           <motion.div style={{ opacity: sOp[0], y: sY[0] }} className="absolute w-full max-w-[340px]">
