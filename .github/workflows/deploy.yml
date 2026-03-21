@@ -135,6 +135,10 @@ jobs:
           pnpm --filter backend deploy --prod ./deploy-pkg
           cp -r backend/dist ./deploy-pkg/dist
           cp -r backend/prisma ./deploy-pkg/prisma
+          # Resolve pnpm symlinks into real files so Azure can extract them
+          cp -rL ./deploy-pkg/node_modules ./deploy-pkg/node_modules_real
+          rm -rf ./deploy-pkg/node_modules
+          mv ./deploy-pkg/node_modules_real ./deploy-pkg/node_modules
 
       - name: Login to Azure
         uses: azure/login@v1
