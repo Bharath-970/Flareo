@@ -232,6 +232,21 @@ export default function AutopilotSettingsPage() {
           Flareo will never create actions against these resources. Use this for production fallbacks, DR instances, and critical batch jobs.
         </p>
 
+        {/* Over-protection warning — shown at 3+ protected resources */}
+        {protectedResources.length >= 3 && (
+          <div className="flex items-start gap-2 px-3 py-2.5 mb-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+            <AlertTriangle className="h-3.5 w-3.5 text-amber-500 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                Protecting too many resources may reduce savings
+              </p>
+              <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
+                Flareo can only flag waste on resources it can see. Review your protected list to ensure critical-only resources are shielded.
+              </p>
+            </div>
+          </div>
+        )}
+
         {protectedResources.length === 0 ? (
           <div className="px-4 py-6 rounded-xl border-2 border-dashed border-stone-200 dark:border-gray-700 text-center">
             <Shield className="h-6 w-6 text-stone-300 dark:text-gray-600 mx-auto mb-2" />

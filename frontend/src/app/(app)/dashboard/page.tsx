@@ -10,8 +10,8 @@ import { formatCurrency, formatPercent } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
 import {
   TrendingUp, TrendingDown, Cloud, DollarSign, AlertTriangle,
-  Lightbulb, Sun, Sunset, Moon, Sunrise, ShieldCheck, ArrowRight,
-  Flame, Shield, Radio,
+  Sun, Sunset, Moon, Sunrise, ShieldCheck, ArrowRight,
+  Flame, Radio,
 } from 'lucide-react';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -21,14 +21,21 @@ import { formatDistanceToNow } from 'date-fns';
 import { SpaceEmpty } from '@/components/ui/SpaceEmpty';
 
 interface DashboardSummary {
-  data: {
-    currentMonthCost: number;
-    last30DaysCost: number;
-    previous30DaysCost: number;
-    changePercent: number;
-    connectedAccounts: number;
-    topServices: Array<{ service: string; amount: number }>;
-  };
+  currentMonthCost: number;
+  last30DaysCost: number;
+  previous30DaysCost: number;
+  changePercent: number;
+  connectedAccounts: number;
+  topServices: Array<{ service: string; amount: number }>;
+}
+
+interface ActionStats {
+  pending: number;
+  executed: number;
+  criticalCount: number;
+  criticalDailyWaste: number;
+  totalSavingsRealized: number;
+  scheduledCount: number;
 }
 
 interface TrendData {
@@ -61,6 +68,76 @@ function getGreeting(firstName: string) {
   return { text: `Good night, ${firstName}`, Icon: Moon, color: 'text-indigo-400' };
 }
 
+// ── Sub-components ────────────────────────────────────────────────────────────
+
+/** State A: No wins yet, leaks exist — dominates the top */
+function FirstWinCard({ dailyWaste, pending }: { dailyWaste: number; pending: number }) {
+  return (
+    <Link href="/onboarding" className="block">
+      <div className="flex items-center gap-4 px-5 py-4 rounded-2xl bg-gradient-to-r from-red-50 to-orange-50 dark:from-red-950/30 dark:to-orange-950/20 border-2 border-red-200 dark:border-red-900/60 hover:border-red-300 dark:hover:border-red-800 transition-colors">
+        <div className="h-10 w-10 rounded-xl bg-red-100 dark:bg-red-900/40 flex items-center justify-center flex-shrink-0">
+          <Flame className="h-5 w-5 text-red-500" />
+        </div>
+        <div className="flex-1">
+          <p className="text-base font-bold text-red-800 dark:text-red-300">
+            You haven&apos;t fixed your first leak yet
+          </p>
+          <p className="text-sm text-red-600 dark:text-red-400">
+            Losing ₹{dailyWaste}/day right now · {pending} issue{pending > 1 ? 's' : ''} waiting for you
+          </p>
+        </div>
+        <div className="flex items-center gap-1 text-sm font-bold text-red-700 dark:text-red-400 flex-shrink-0 whitespace-nowrap">
+          Fix it now <ArrowRight className="h-4 w-4" />
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+/** State B: Has wins, new critical leaks detected */
+function ActiveLeaksBanner({ count, dailyWaste }: { count: number; dailyWaste: number }) {
+  return (
+    <Link href="/actions" className="block">
+      <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 hover:border-red-300 dark:hover:border-red-800 transition-colors">
+        <Flame className="h-4 w-4 text-red-500 flex-shrink-0" />
+        <p className="text-sm font-semibold text-red-700 dark:text-red-400 flex-1">
+          {count} active leak{count > 1 ? 's' : ''} — losing ₹{dailyWaste}/day right now
+        </p>
+        <span className="text-xs text-red-600 dark:text-red-400 font-semibold flex items-center gap-1">
+          Fix now <ArrowRight className="h-3.5 w-3.5" />
+        </span>
+      </div>
+    </Link>
+  );
+}
+
+/** Progress strip — "Flareo is working for me" feeling */
+function ProgressStrip({
+  found, fixed, saved, currency,
+}: { found: number; fixed: number; saved: number; currency: string }) {
+  const items = [
+    { label: 'Issues found', value: String(found), emoji: '🔍' },
+    { label: 'Fixed', value: String(fixed), emoji: '✅' },
+    { label: 'Saved', value: formatCurrency(saved, currency), emoji: '💰' },
+  ];
+  return (
+    <div className="grid grid-cols-3 gap-3">
+      {items.map(({ label, value, emoji }) => (
+        <div
+          key={label}
+          className="flex flex-col items-center justify-center py-3 rounded-xl bg-stone-50 dark:bg-gray-800/50 border border-stone-100 dark:border-gray-800"
+        >
+          <span className="text-lg mb-1">{emoji}</span>
+          <p className="text-lg font-bold text-stone-900 dark:text-gray-100">{value}</p>
+          <p className="text-xs text-stone-400 dark:text-gray-500">{label}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Main page ─────────────────────────────────────────────────────────────────
+
 export default function DashboardPage() {
   const { organization, user } = useAuthStore();
   const { theme } = useTheme();
@@ -71,7 +148,7 @@ export default function DashboardPage() {
   const { data: summary, isLoading: summaryLoading, dataUpdatedAt } = useQuery({
     queryKey: ['dashboard-summary'],
     queryFn: async () => {
-      const res = await api.get<DashboardSummary>('/analytics/dashboard');
+      const res = await api.get<{ data: DashboardSummary }>('/analytics/dashboard');
       return res.data.data;
     },
     staleTime: 5 * 60_000,
@@ -95,12 +172,9 @@ export default function DashboardPage() {
     staleTime: 60_000,
   });
 
-  const { data: actionStats } = useQuery({
+  const { data: actionStats } = useQuery<ActionStats>({
     queryKey: ['cloud-actions-stats'],
-    queryFn: async () => {
-      const res = await api.get<{ data: { criticalCount: number; criticalDailyWaste: number; pending: number; totalSavingsRealized: number } }>('/cloud-actions/stats');
-      return res.data.data;
-    },
+    queryFn: () => api.get('/cloud-actions/stats').then((r) => r.data.data),
     staleTime: 60_000,
   });
 
@@ -113,7 +187,7 @@ export default function DashboardPage() {
     staleTime: 60_000,
   });
 
-  // Redirect new users with no cloud accounts to connect their first account
+  // Redirect users with no cloud accounts to connect their first one
   useEffect(() => {
     if (!summaryLoading && summary && summary.connectedAccounts === 0) {
       router.push('/cloud-accounts/new');
@@ -126,25 +200,50 @@ export default function DashboardPage() {
   if (summaryLoading) {
     return <DashboardSkeleton />;
   }
+
+  // State flags
+  const isFirstWin = actionStats !== undefined && actionStats.executed === 0 && actionStats.pending > 0;
+  const hasNewLeaks = actionStats !== undefined && actionStats.criticalCount > 0 && actionStats.executed > 0;
+  const showProgress = actionStats !== undefined && (actionStats.executed > 0 || actionStats.pending > 0);
+  const totalFound = (actionStats?.pending ?? 0) + (actionStats?.executed ?? 0);
+
   const unreadAlerts = alertStats?.unread ?? 0;
   const top5Alerts = recentAlerts.slice(0, 5);
-
   const gridColor = isDark ? '#374151' : '#f0f0f0';
   const axisColor = isDark ? '#9ca3af' : '#666';
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+
+      {/* ── Priority alert blocks (shown BEFORE greeting) ── */}
+
+      {/* State A: First win pending — dominates everything */}
+      {isFirstWin && (
+        <FirstWinCard
+          dailyWaste={actionStats!.criticalDailyWaste}
+          pending={actionStats!.pending}
+        />
+      )}
+
+      {/* State B: Has wins + new critical leaks */}
+      {hasNewLeaks && (
+        <ActiveLeaksBanner
+          count={actionStats!.criticalCount}
+          dailyWaste={actionStats!.criticalDailyWaste}
+        />
+      )}
+
+      {/* ── Header ── */}
       <div className="flex items-start justify-between">
         <div>
-          <p className={`flex items-center gap-1.5 text-sm font-medium text-stone-400 dark:text-gray-500 mb-0.5`}>
+          <p className="flex items-center gap-1.5 text-sm font-medium text-stone-400 dark:text-gray-500 mb-0.5">
             <greeting.Icon className={`h-4 w-4 ${greeting.color}`} strokeWidth={1.5} />
             {greeting.text}
           </p>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Dashboard</h1>
           <p className="text-gray-500 dark:text-gray-400 mt-1">Your cloud spending overview</p>
         </div>
-        {/* Monitoring status chip — system feels alive (death mode #19) */}
+        {/* Monitoring chip — system feels alive (death mode #19) */}
         {summary && summary.connectedAccounts > 0 && (
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800/40">
             <Radio className="h-3 w-3 text-emerald-500 animate-pulse" />
@@ -152,41 +251,25 @@ export default function DashboardPage() {
               Monitoring {summary.connectedAccounts} account{summary.connectedAccounts > 1 ? 's' : ''}
             </span>
             {dataUpdatedAt > 0 && (
-              <span className="text-xs text-emerald-500 dark:text-emerald-500">
-                · Last scan {formatDistanceToNow(new Date(dataUpdatedAt), { addSuffix: true })}
+              <span className="text-xs text-emerald-500">
+                · {formatDistanceToNow(new Date(dataUpdatedAt), { addSuffix: true })}
               </span>
             )}
           </div>
         )}
       </div>
 
-      {/* Active leaks banner */}
-      {actionStats && actionStats.criticalCount > 0 && (
-        <Link href="/actions" className="block">
-          <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 hover:border-red-300 dark:hover:border-red-800 transition-colors">
-            <Flame className="h-4 w-4 text-red-500 flex-shrink-0" />
-            <p className="text-sm font-semibold text-red-700 dark:text-red-400 flex-1">
-              {actionStats.criticalCount} active leak{actionStats.criticalCount > 1 ? 's' : ''} — losing ₹{actionStats.criticalDailyWaste}/day right now
-            </p>
-            <span className="text-xs text-red-600 dark:text-red-400 font-semibold flex items-center gap-1">
-              Fix now <ArrowRight className="h-3.5 w-3.5" />
-            </span>
-          </div>
-        </Link>
+      {/* ── Progress strip — "Flareo is working for me" ── */}
+      {showProgress && (
+        <ProgressStrip
+          found={totalFound}
+          fixed={actionStats!.executed}
+          saved={actionStats!.totalSavingsRealized}
+          currency={currency}
+        />
       )}
 
-      {/* Savings banner — if any realized savings */}
-      {actionStats && actionStats.totalSavingsRealized > 0 && (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-green-50 dark:bg-green-950/20 border border-green-100 dark:border-green-900/40">
-          <Shield className="h-4 w-4 text-green-500 flex-shrink-0" />
-          <p className="text-sm text-green-700 dark:text-green-400">
-            <span className="font-bold">Flareo has saved you {formatCurrency(actionStats.totalSavingsRealized, currency)}/month</span>
-            {' '}in verified savings
-          </p>
-        </div>
-      )}
-
-      {/* KPI Cards */}
+      {/* ── KPI Cards ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           title="This Month"
@@ -222,9 +305,8 @@ export default function DashboardPage() {
         </Link>
       </div>
 
-      {/* Charts Row */}
+      {/* ── Charts Row ── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Cost Trend */}
         <div className="lg:col-span-2 bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
           <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100 mb-4">Cost Trend (Last 30 Days)</h2>
           {trend && trend.length > 0 ? (
@@ -253,13 +335,7 @@ export default function DashboardPage() {
                     color: isDark ? '#f9fafb' : '#111827',
                   }}
                 />
-                <Line
-                  type="monotone"
-                  dataKey="amount"
-                  stroke="#3B82F6"
-                  strokeWidth={2}
-                  dot={false}
-                />
+                <Line type="monotone" dataKey="amount" stroke="#3B82F6" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           ) : (
@@ -267,23 +343,17 @@ export default function DashboardPage() {
           )}
         </div>
 
-        {/* Service Breakdown */}
         <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
           <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100 mb-4">Top Services</h2>
           {summary?.topServices && summary.topServices.length > 0 ? (
             <div className="space-y-3">
               {summary.topServices.map((s, i) => (
                 <div key={s.service} className="flex items-center gap-3">
-                  <div
-                    className="h-3 w-3 rounded-full flex-shrink-0"
-                    style={{ backgroundColor: COLORS[i % COLORS.length] }}
-                  />
+                  <div className="h-3 w-3 rounded-full flex-shrink-0" style={{ backgroundColor: COLORS[i % COLORS.length] }} />
                   <div className="flex-1 min-w-0">
                     <div className="flex justify-between items-center">
                       <p className="text-sm text-gray-700 dark:text-gray-300 truncate">{s.service}</p>
-                      <p className="text-sm font-medium text-gray-900 dark:text-gray-100 ml-2">
-                        {formatCurrency(s.amount, currency)}
-                      </p>
+                      <p className="text-sm font-medium text-gray-900 dark:text-gray-100 ml-2">{formatCurrency(s.amount, currency)}</p>
                     </div>
                   </div>
                 </div>
@@ -295,7 +365,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Recent Alerts */}
+      {/* ── Recent Alerts ── */}
       <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">Recent Alerts</h2>
@@ -303,11 +373,10 @@ export default function DashboardPage() {
             View all <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
-
         {top5Alerts.length === 0 ? (
           <div className="flex items-center gap-3 py-4">
             <div className="h-9 w-9 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center flex-shrink-0">
-              <ShieldCheck className="h-4.5 w-4.5 text-emerald-500" />
+              <ShieldCheck className="h-4 w-4 text-emerald-500" />
             </div>
             <div>
               <p className="text-sm font-medium text-stone-900 dark:text-gray-100">No active alerts</p>
@@ -325,13 +394,9 @@ export default function DashboardPage() {
                     : 'bg-yellow-50 border border-yellow-100 dark:bg-yellow-950/30 dark:border-yellow-900/50'
                 }`}
               >
-                <AlertTriangle
-                  className={`h-4 w-4 flex-shrink-0 ${alert.isRead ? 'text-stone-400 dark:text-gray-500' : 'text-yellow-500'}`}
-                />
+                <AlertTriangle className={`h-4 w-4 flex-shrink-0 ${alert.isRead ? 'text-stone-400 dark:text-gray-500' : 'text-yellow-500'}`} />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-stone-900 dark:text-gray-100 truncate">
-                    {alert.alertRule.budget.name}
-                  </p>
+                  <p className="text-sm font-medium text-stone-900 dark:text-gray-100 truncate">{alert.alertRule.budget.name}</p>
                   <p className="text-xs text-stone-500 dark:text-gray-400 truncate">{alert.message}</p>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
@@ -345,40 +410,26 @@ export default function DashboardPage() {
           </div>
         )}
       </div>
-
-      {/* Quick Actions */}
-      <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/50 rounded-lg p-4 flex items-start gap-3">
-        <Lightbulb className="h-5 w-5 text-blue-500 mt-0.5 flex-shrink-0" />
-        <div>
-          <p className="text-sm font-medium text-blue-900 dark:text-blue-300">Get started</p>
-          <p className="text-sm text-blue-700 dark:text-blue-400 mt-0.5">
-            Connect your cloud accounts to start tracking costs.{' '}
-            <a href="/cloud-accounts/new" className="underline font-medium">
-              Add cloud account →
-            </a>
-          </p>
-        </div>
-      </div>
     </div>
   );
 }
 
-const ORBIT_PERIODS = [14, 20, 17, 24]; // seconds per card
+// ── Orbit animation + StatCard ────────────────────────────────────────────────
+
+const ORBIT_PERIODS = [14, 20, 17, 24];
 
 function OrbitRing({ period }: { period: number }) {
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-lg">
       <svg className="absolute inset-0 w-full h-full" viewBox="0 0 200 120" preserveAspectRatio="none">
-        <ellipse cx="100" cy="60" rx="96" ry="56"
-          stroke="rgba(148,163,184,0.18)" strokeWidth="1" fill="none" strokeDasharray="3 4" />
+        <ellipse cx="100" cy="60" rx="96" ry="56" stroke="rgba(148,163,184,0.18)" strokeWidth="1" fill="none" strokeDasharray="3 4" />
         <circle r="3" fill="rgba(99,130,246,0.55)">
           <animateMotion dur={`${period}s`} repeatCount="indefinite">
             <mpath href={`#orbit-path-${period}`} />
           </animateMotion>
         </circle>
         <defs>
-          <path id={`orbit-path-${period}`}
-            d="M 4 60 A 96 56 0 1 1 196 60 A 96 56 0 1 1 4 60" />
+          <path id={`orbit-path-${period}`} d="M 4 60 A 96 56 0 1 1 196 60 A 96 56 0 1 1 4 60" />
         </defs>
       </svg>
     </div>
@@ -386,12 +437,7 @@ function OrbitRing({ period }: { period: number }) {
 }
 
 function StatCard({
-  title,
-  value,
-  icon,
-  subtitle,
-  subtitleColor = 'text-gray-500',
-  orbitPeriod,
+  title, value, icon, subtitle, subtitleColor = 'text-gray-500', orbitPeriod,
 }: {
   title: string;
   value: string;
