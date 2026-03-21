@@ -136,7 +136,7 @@ jobs:
           cp -r backend/dist deploy-pkg/dist
           cp -r backend/prisma deploy-pkg/prisma
 
-          # Create package.json without workspace dep (npm can't resolve it)
+          # Create package.json without workspace dep (bundled by webpack)
           node -e "
             const pkg = require('./backend/package.json');
             delete pkg.dependencies['@flareo/shared'];
@@ -144,12 +144,7 @@ jobs:
             require('fs').writeFileSync('./deploy-pkg/package.json', JSON.stringify(pkg, null, 2));
           "
 
-          # Manually place @flareo/shared in node_modules
-          mkdir -p deploy-pkg/node_modules/@flareo/shared
-          cp -r packages/shared/src deploy-pkg/node_modules/@flareo/shared/src
-          cp packages/shared/package.json deploy-pkg/node_modules/@flareo/shared/package.json
-
-          # Install all other production deps with npm (flat, no symlinks)
+          # Install all production deps with npm (flat, no symlinks)
           cd deploy-pkg && npm install --production --legacy-peer-deps
 
       - name: Login to Azure
