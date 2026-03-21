@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { api } from '@/lib/api';
 import { CloudProvider } from '@flareo/shared';
+import { Lock, Eye, Shield } from 'lucide-react';
 
 const providers = [
   { id: CloudProvider.AWS, label: 'Amazon Web Services', color: 'border-orange-400', fields: ['accessKeyId', 'secretAccessKey', 'region'] },
@@ -64,8 +65,28 @@ export default function NewCloudAccountPage() {
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Connect Cloud Account</h1>
-        <p className="text-gray-500 mt-1">Select your cloud provider and enter credentials</p>
+        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Connect Cloud Account</h1>
+        <p className="text-gray-500 dark:text-gray-400 mt-1">Select your cloud provider and enter credentials</p>
+      </div>
+
+      {/* Trust copy — shown BEFORE any credentials (death mode #6) */}
+      <div className="rounded-xl border border-blue-100 dark:border-blue-900/50 bg-blue-50 dark:bg-blue-950/20 p-4 space-y-2">
+        <div className="flex items-center gap-2 text-blue-800 dark:text-blue-300 font-semibold text-sm">
+          <Lock className="h-4 w-4" />
+          Read-only access only
+        </div>
+        <div className="space-y-1.5">
+          {[
+            { icon: Eye, text: 'Flareo requests the minimum permissions needed to detect waste.' },
+            { icon: Shield, text: 'It cannot delete, stop, or modify anything until you explicitly approve each action.' },
+            { icon: Lock, text: 'Permissions are scoped to cost data + resource metadata — no application access.' },
+          ].map(({ icon: Icon, text }) => (
+            <div key={text} className="flex items-start gap-2">
+              <Icon className="h-3.5 w-3.5 text-blue-400 dark:text-blue-500 mt-0.5 flex-shrink-0" />
+              <p className="text-xs text-blue-700 dark:text-blue-400">{text}</p>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Provider selector */}

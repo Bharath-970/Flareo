@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { EC2Client, StopInstancesCommand, ReleaseAddressCommand, DeleteVolumeCommand } from '@aws-sdk/client-ec2';
+import { EC2Client, StopInstancesCommand, StartInstancesCommand, ReleaseAddressCommand, DeleteVolumeCommand } from '@aws-sdk/client-ec2';
 
 export interface AwsCredentials {
   accessKeyId: string;
@@ -39,5 +39,11 @@ export class AwsActionsProvider {
     const client = this.getClient(credentials, region);
     await client.send(new DeleteVolumeCommand({ VolumeId: volumeId }));
     this.logger.log(`EBS volume ${volumeId} deleted in ${region}`);
+  }
+
+  async startInstance(credentials: AwsCredentials, instanceId: string, region: string): Promise<void> {
+    const client = this.getClient(credentials, region);
+    await client.send(new StartInstancesCommand({ InstanceIds: [instanceId] }));
+    this.logger.log(`EC2 instance ${instanceId} start initiated in ${region} (rollback)`);
   }
 }

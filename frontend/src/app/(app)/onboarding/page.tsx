@@ -1,181 +1,195 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { useMutation } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import { CloudProvider } from '@flareo/shared';
-import { CheckCircle, Cloud, Loader2 } from 'lucide-react';
+import { formatCurrency } from '@/lib/utils';
+import { useAuthStore } from '@/store/auth.store';
+import { Shield, Flame, ArrowRight, CheckCircle } from 'lucide-react';
 
-const STEPS = ['Welcome', 'Connect Cloud', 'Done'];
+interface ActionItem {
+  id: string;
+  type: string;
+  status: string;
+  resourceId: string;
+  resourceType: string;
+  severity: 'CRITICAL' | 'HIGH' | 'LOW';
+  estimatedSavings: number;
+  evidence: { dailyWasteRate?: number; idleDays?: number } | null;
+  cloudAccount: { name: string };
+}
 
-const PROVIDER_FIELDS: Record<string, { label: string; key: string; type?: string }[]> = {
-  [CloudProvider.AWS]: [
-    { label: 'Access Key ID', key: 'accessKeyId' },
-    { label: 'Secret Access Key', key: 'secretAccessKey', type: 'password' },
-    { label: 'Region', key: 'region' },
-  ],
-  [CloudProvider.GCP]: [
-    { label: 'Project ID', key: 'projectId' },
-    { label: 'Service Account JSON', key: 'serviceAccountJson', type: 'password' },
-  ],
-  [CloudProvider.AZURE]: [
-    { label: 'Tenant ID', key: 'tenantId' },
-    { label: 'Client ID', key: 'clientId' },
-    { label: 'Client Secret', key: 'clientSecret', type: 'password' },
-    { label: 'Subscription ID', key: 'subscriptionId' },
-  ],
-  [CloudProvider.DIGITALOCEAN]: [
-    { label: 'API Token', key: 'apiToken', type: 'password' },
-  ],
+const ACTION_LABEL: Record<string, string> = {
+  STOP_EC2_INSTANCE:  'Stop EC2 Instance',
+  RELEASE_ELASTIC_IP: 'Release Elastic IP',
+  STOP_GCP_COMPUTE:   'Stop GCP Compute',
+  DELETE_EBS_VOLUME:  'Delete EBS Volume',
+  DELETE_GCS_DISK:    'Delete GCS Disk',
 };
+
+const SEV_EMOJI = { CRITICAL: '🔥', HIGH: '⚠️', LOW: '💤' } as const;
 
 export default function OnboardingPage() {
   const router = useRouter();
-  const [step, setStep] = useState(0);
-  const [provider, setProvider] = useState<CloudProvider | null>(null);
-  const [accountName, setAccountName] = useState('');
-  const [creds, setCreds] = useState<Record<string, string>>({});
+  const queryClient = useQueryClient();
+  const { organization } = useAuthStore();
+  const currency = organization?.currency ?? 'INR';
 
-  const connectMutation = useMutation({
-    mutationFn: async () => {
-      await api.post('/cloud-accounts', {
-        name: accountName,
-        provider,
-        credentials: creds,
-      });
-    },
-    onSuccess: () => setStep(2),
+  const { data: actions = [], isLoading } = useQuery<ActionItem[]>({
+    queryKey: ['cloud-actions'],
+    queryFn: () => api.get('/cloud-actions').then((r) => r.data.data),
+    staleTime: 30_000,
   });
 
-  return (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm w-full max-w-lg p-8">
+  const pendingActions = actions
+    .filter((a) => a.status === 'PENDING')
+    .sort((a, b) => {
+      const order = { CRITICAL: 0, HIGH: 1, LOW: 2 };
+      return (order[a.severity] ?? 2) - (order[b.severity] ?? 2);
+    });
 
-        {/* Step indicator */}
-        <div className="flex items-center gap-2 mb-8">
-          {STEPS.map((s, i) => (
-            <React.Fragment key={s}>
-              <div className={`flex items-center gap-1.5 text-sm font-medium ${i <= step ? 'text-blue-600' : 'text-gray-400'}`}>
-                <div className={`h-6 w-6 rounded-full flex items-center justify-center text-xs ${i < step ? 'bg-blue-600 text-white' : i === step ? 'border-2 border-blue-600 text-blue-600' : 'border-2 border-gray-300 text-gray-400'}`}>
-                  {i < step ? '✓' : i + 1}
-                </div>
-                {s}
-              </div>
-              {i < STEPS.length - 1 && <div className="flex-1 h-px bg-gray-200" />}
-            </React.Fragment>
-          ))}
+  const totalPotentialSavings = pendingActions.reduce((s, a) => s + Number(a.estimatedSavings), 0);
+  const top3 = pendingActions.slice(0, 3);
+  const biggestLeak = top3[0];
+  const biggestDaily = biggestLeak?.evidence?.dailyWasteRate ?? (biggestLeak ? Number(biggestLeak.estimatedSavings) / 30 : 0);
+
+  const approveMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/cloud-actions/${id}/approve`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['cloud-actions'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      router.push('/actions');
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#FAFAF7] dark:bg-gray-950">
+        <div className="text-center">
+          <div className="h-10 w-10 rounded-full border-2 border-blue-500 border-t-transparent animate-spin mx-auto mb-4" />
+          <p className="text-sm text-stone-500 dark:text-gray-400">Scanning your cloud for waste...</p>
+          <p className="text-xs text-stone-400 dark:text-gray-500 mt-1">This takes about 30 seconds</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (pendingActions.length === 0) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#FAFAF7] dark:bg-gray-950 p-8">
+        <div className="text-center max-w-sm">
+          <CheckCircle className="h-12 w-12 text-green-500 mx-auto mb-4" />
+          <h1 className="text-xl font-bold text-stone-900 dark:text-gray-100 mb-2">Your cloud looks clean!</h1>
+          <p className="text-sm text-stone-500 dark:text-gray-400 mb-6">
+            No waste detected right now. We&apos;re monitoring your resources and will alert you the moment something changes.
+          </p>
+          <button
+            onClick={() => router.push('/dashboard')}
+            className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700"
+          >
+            Go to Dashboard
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAFAF7] dark:bg-gray-950 flex flex-col items-center justify-center p-6">
+      {/* No nav, no distractions — one job: first fix */}
+      <div className="w-full max-w-lg">
+
+        {/* Wow moment headline */}
+        <div className="text-center mb-8">
+          <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-3">We already found</p>
+          <h1 className="text-4xl font-bold text-stone-900 dark:text-gray-100 mb-2">
+            {formatCurrency(totalPotentialSavings, currency)}
+            <span className="text-stone-400 dark:text-gray-500 text-2xl font-normal"> you can save</span>
+          </h1>
+          <p className="text-stone-500 dark:text-gray-400 text-sm">
+            {pendingActions.length} issue{pendingActions.length > 1 ? 's' : ''} found across your cloud accounts
+          </p>
         </div>
 
-        {/* Step 0: Welcome */}
-        {step === 0 && (
-          <div className="text-center">
-            <Cloud className="h-14 w-14 text-blue-500 mx-auto mb-4" />
-            <h2 className="text-2xl font-bold text-gray-900">Welcome to Flareo</h2>
-            <p className="text-gray-500 mt-2 mb-8">
-              Let&apos;s get started by connecting your first cloud account. This takes about 2 minutes.
-            </p>
-            <button
-              onClick={() => setStep(1)}
-              className="w-full bg-blue-600 text-white py-2.5 rounded-md font-medium hover:bg-blue-700"
-            >
-              Get Started
-            </button>
-            <button
-              onClick={() => router.push('/dashboard')}
-              className="w-full mt-3 text-gray-500 text-sm hover:text-gray-700"
-            >
-              Skip for now
-            </button>
-          </div>
-        )}
-
-        {/* Step 1: Connect Cloud */}
-        {step === 1 && (
-          <div className="space-y-5">
-            <h2 className="text-xl font-bold text-gray-900">Connect a Cloud Account</h2>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Account Name</label>
-              <input
-                type="text"
-                placeholder="e.g. Production AWS"
-                value={accountName}
-                onChange={(e) => setAccountName(e.target.value)}
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Cloud Provider</label>
-              <div className="grid grid-cols-2 gap-2">
-                {Object.values(CloudProvider).map((p) => (
-                  <button
-                    key={p}
-                    onClick={() => { setProvider(p); setCreds({}); }}
-                    className={`border-2 rounded-md py-2.5 px-3 text-sm font-medium transition-colors ${provider === p ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-200 hover:border-gray-300 text-gray-700'}`}
-                  >
-                    {p}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {provider && (
-              <div className="space-y-3">
-                {PROVIDER_FIELDS[provider].map((field) => (
-                  <div key={field.key}>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">{field.label}</label>
-                    <input
-                      type={field.type ?? 'text'}
-                      value={creds[field.key] ?? ''}
-                      onChange={(e) => setCreds({ ...creds, [field.key]: e.target.value })}
-                      className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {connectMutation.isError && (
-              <p className="text-sm text-red-600">Failed to connect account. Please check your credentials.</p>
-            )}
-
-            <div className="flex gap-3">
-              <button
-                onClick={() => connectMutation.mutate()}
-                disabled={!provider || !accountName || connectMutation.isPending}
-                className="flex-1 bg-blue-600 text-white py-2 rounded-md text-sm font-medium hover:bg-blue-700 disabled:opacity-50 flex items-center justify-center gap-2"
+        {/* Top 3 leaks */}
+        <div className="space-y-2 mb-6">
+          {top3.map((action, i) => {
+            const daily = action.evidence?.dailyWasteRate ?? (Number(action.estimatedSavings) / 30);
+            const idleDays = action.evidence?.idleDays;
+            return (
+              <div
+                key={action.id}
+                className={`flex items-center gap-3 px-4 py-3 rounded-xl bg-white dark:bg-gray-900 border ${
+                  i === 0
+                    ? 'border-red-200 dark:border-red-900/50'
+                    : 'border-stone-100 dark:border-gray-800'
+                }`}
               >
-                {connectMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-                Connect Account
-              </button>
-              <button
-                onClick={() => router.push('/dashboard')}
-                className="px-4 py-2 text-gray-500 text-sm hover:text-gray-700"
-              >
-                Skip
-              </button>
-            </div>
-          </div>
+                <span className="text-lg flex-shrink-0">{SEV_EMOJI[action.severity]}</span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-stone-900 dark:text-gray-100 truncate">
+                    {ACTION_LABEL[action.type] ?? action.type}
+                  </p>
+                  <p className="text-xs text-stone-400 dark:text-gray-500 font-mono truncate">
+                    {action.resourceId}
+                    {idleDays !== undefined && ` · Idle ${idleDays} days`}
+                  </p>
+                </div>
+                <div className="text-right flex-shrink-0">
+                  <p className="text-sm font-bold text-red-600 dark:text-red-400">₹{daily.toFixed(0)}/day</p>
+                  <p className="text-xs text-stone-400 dark:text-gray-500">{formatCurrency(Number(action.estimatedSavings), currency)}/mo</p>
+                </div>
+              </div>
+            );
+          })}
+          {pendingActions.length > 3 && (
+            <p className="text-xs text-center text-stone-400 dark:text-gray-500 pt-1">
+              +{pendingActions.length - 3} more issue{pendingActions.length - 3 > 1 ? 's' : ''}
+            </p>
+          )}
+        </div>
+
+        {/* Trust note */}
+        <div className="flex items-center gap-2 mb-6 p-3 rounded-xl bg-stone-50 dark:bg-gray-800/50 border border-stone-100 dark:border-gray-800">
+          <Shield className="h-4 w-4 text-stone-400 flex-shrink-0" />
+          <p className="text-xs text-stone-500 dark:text-gray-400">
+            <strong className="text-stone-700 dark:text-gray-300">Read-only scan.</strong>{' '}
+            Nothing has been changed. You approve every action before it runs.
+          </p>
+        </div>
+
+        {/* Primary CTA — biggest leak first, one click */}
+        {biggestLeak && (
+          <button
+            onClick={() => approveMutation.mutate(biggestLeak.id)}
+            disabled={approveMutation.isPending}
+            className="w-full py-4 rounded-2xl text-base font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-lg shadow-blue-600/20 disabled:opacity-70 flex items-center justify-center gap-2"
+          >
+            {approveMutation.isPending ? (
+              <span className="flex items-center gap-2">
+                <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                Fixing...
+              </span>
+            ) : (
+              <>
+                <Flame className="h-4 w-4" />
+                Fix ₹{biggestDaily.toFixed(0)}/day leak now
+                <ArrowRight className="h-4 w-4" />
+              </>
+            )}
+          </button>
         )}
 
-        {/* Step 2: Done */}
-        {step === 2 && (
-          <div className="text-center">
-            <CheckCircle className="h-14 w-14 text-green-500 mx-auto mb-4" />
-            <h2 className="text-2xl font-bold text-gray-900">You&apos;re all set!</h2>
-            <p className="text-gray-500 mt-2 mb-8">
-              Your cloud account is connected. We&apos;re syncing your cost data now — it may take a few minutes.
-            </p>
-            <button
-              onClick={() => router.push('/dashboard')}
-              className="w-full bg-blue-600 text-white py-2.5 rounded-md font-medium hover:bg-blue-700"
-            >
-              Go to Dashboard
-            </button>
-          </div>
-        )}
+        {/* Secondary link */}
+        <div className="text-center mt-4">
+          <button
+            onClick={() => router.push('/actions')}
+            className="text-xs text-stone-400 dark:text-gray-500 hover:text-stone-600 dark:hover:text-gray-300"
+          >
+            or review all {pendingActions.length} issues →
+          </button>
+        </div>
       </div>
     </div>
   );

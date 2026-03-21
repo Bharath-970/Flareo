@@ -1,15 +1,17 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
+import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { formatCurrency, formatPercent } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
 import {
   TrendingUp, TrendingDown, Cloud, DollarSign, AlertTriangle,
   Lightbulb, Sun, Sunset, Moon, Sunrise, ShieldCheck, ArrowRight,
+  Flame, Shield, Radio,
 } from 'lucide-react';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -62,10 +64,11 @@ function getGreeting(firstName: string) {
 export default function DashboardPage() {
   const { organization, user } = useAuthStore();
   const { theme } = useTheme();
+  const router = useRouter();
   const currency = organization?.currency ?? 'INR';
   const isDark = theme === 'dark';
 
-  const { data: summary, isLoading: summaryLoading } = useQuery({
+  const { data: summary, isLoading: summaryLoading, dataUpdatedAt } = useQuery({
     queryKey: ['dashboard-summary'],
     queryFn: async () => {
       const res = await api.get<DashboardSummary>('/analytics/dashboard');
@@ -92,6 +95,15 @@ export default function DashboardPage() {
     staleTime: 60_000,
   });
 
+  const { data: actionStats } = useQuery({
+    queryKey: ['cloud-actions-stats'],
+    queryFn: async () => {
+      const res = await api.get<{ data: { criticalCount: number; criticalDailyWaste: number; pending: number; totalSavingsRealized: number } }>('/cloud-actions/stats');
+      return res.data.data;
+    },
+    staleTime: 60_000,
+  });
+
   const { data: recentAlerts = [] } = useQuery({
     queryKey: ['alerts'],
     queryFn: async () => {
@@ -100,6 +112,13 @@ export default function DashboardPage() {
     },
     staleTime: 60_000,
   });
+
+  // Redirect new users with no cloud accounts to connect their first account
+  useEffect(() => {
+    if (!summaryLoading && summary && summary.connectedAccounts === 0) {
+      router.push('/cloud-accounts/new');
+    }
+  }, [summaryLoading, summary, router]);
 
   const greeting = getGreeting(user?.firstName ?? 'there');
   const isIncrease = (summary?.changePercent ?? 0) > 0;
@@ -116,14 +135,56 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <p className={`flex items-center gap-1.5 text-sm font-medium text-stone-400 dark:text-gray-500 mb-0.5`}>
-          <greeting.Icon className={`h-4 w-4 ${greeting.color}`} strokeWidth={1.5} />
-          {greeting.text}
-        </p>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Dashboard</h1>
-        <p className="text-gray-500 dark:text-gray-400 mt-1">Your cloud spending overview</p>
+      <div className="flex items-start justify-between">
+        <div>
+          <p className={`flex items-center gap-1.5 text-sm font-medium text-stone-400 dark:text-gray-500 mb-0.5`}>
+            <greeting.Icon className={`h-4 w-4 ${greeting.color}`} strokeWidth={1.5} />
+            {greeting.text}
+          </p>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Dashboard</h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">Your cloud spending overview</p>
+        </div>
+        {/* Monitoring status chip — system feels alive (death mode #19) */}
+        {summary && summary.connectedAccounts > 0 && (
+          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800/40">
+            <Radio className="h-3 w-3 text-emerald-500 animate-pulse" />
+            <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              Monitoring {summary.connectedAccounts} account{summary.connectedAccounts > 1 ? 's' : ''}
+            </span>
+            {dataUpdatedAt > 0 && (
+              <span className="text-xs text-emerald-500 dark:text-emerald-500">
+                · Last scan {formatDistanceToNow(new Date(dataUpdatedAt), { addSuffix: true })}
+              </span>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Active leaks banner */}
+      {actionStats && actionStats.criticalCount > 0 && (
+        <Link href="/actions" className="block">
+          <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 hover:border-red-300 dark:hover:border-red-800 transition-colors">
+            <Flame className="h-4 w-4 text-red-500 flex-shrink-0" />
+            <p className="text-sm font-semibold text-red-700 dark:text-red-400 flex-1">
+              {actionStats.criticalCount} active leak{actionStats.criticalCount > 1 ? 's' : ''} — losing ₹{actionStats.criticalDailyWaste}/day right now
+            </p>
+            <span className="text-xs text-red-600 dark:text-red-400 font-semibold flex items-center gap-1">
+              Fix now <ArrowRight className="h-3.5 w-3.5" />
+            </span>
+          </div>
+        </Link>
+      )}
+
+      {/* Savings banner — if any realized savings */}
+      {actionStats && actionStats.totalSavingsRealized > 0 && (
+        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-green-50 dark:bg-green-950/20 border border-green-100 dark:border-green-900/40">
+          <Shield className="h-4 w-4 text-green-500 flex-shrink-0" />
+          <p className="text-sm text-green-700 dark:text-green-400">
+            <span className="font-bold">Flareo has saved you {formatCurrency(actionStats.totalSavingsRealized, currency)}/month</span>
+            {' '}in verified savings
+          </p>
+        </div>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -12,4 +12,9 @@ export class CloudActionsScheduler {
   async unSnoozeExpired(): Promise<void> {
     await this.service.unSnoozeExpired();
   }
+
+  @Cron(CronExpression.EVERY_6_HOURS)
+  async expireRollbacks(): Promise<void> {
+    await this.service.expireRollbacks();
+  }
 }

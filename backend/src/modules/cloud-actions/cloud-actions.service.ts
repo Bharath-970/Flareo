@@ -1,14 +1,33 @@
-import { Injectable, Logger, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { CloudActionStatus, CloudActionType, NotificationType } from '@flareo/shared';
 import Decimal from 'decimal.js';
-import { addDays } from 'date-fns';
+import { addDays, addHours } from 'date-fns';
 import { Recommendation } from '@prisma/client';
 
 export const CLOUD_ACTIONS_QUEUE = 'cloud-actions';
+
+// ── Verdict & Severity types ────────────────────────────────────────────────
+type Verdict = 'SAFE' | 'REVIEW' | 'INVESTIGATE' | 'UNKNOWN';
+type Severity = 'CRITICAL' | 'HIGH' | 'LOW';
+
+interface EvidenceData {
+  idleDays?: number;
+  avgCpuPercent?: number;
+  lastActivityAt?: string;
+  estimatedWasteMonthly?: number;
+  dailyWasteRate?: number;
+  hasTraffic?: boolean;
+  recentDeployment?: boolean;
+  anomalyDetected?: boolean;
+  resourceNameFlags?: string[];
+}
+
+// Keywords that suggest a resource might be critical even when idle
+const CRITICAL_NAME_PATTERNS = ['backup', 'fallback', 'dr', 'disaster', 'cron', 'batch', 'standby', 'replica', 'failover', 'secondary'];
 
 @Injectable()
 export class CloudActionsService {
@@ -19,7 +38,7 @@ export class CloudActionsService {
     @InjectQueue(CLOUD_ACTIONS_QUEUE) private readonly queue: Queue,
   ) {}
 
-  // ── Event listener: triggered when recommendations.service emits idle rec ──
+  // ── Event listener ──────────────────────────────────────────────────────────
   @OnEvent('recommendation.idle.created')
   async handleIdleRecommendation(payload: { recommendation: Recommendation }): Promise<void> {
     await this.createPendingActionsForRecommendation(payload.recommendation);
@@ -41,9 +60,45 @@ export class CloudActionsService {
     });
     if (existing) return;
 
-    const isIrreversible = [CloudActionType.DELETE_EBS_VOLUME, CloudActionType.DELETE_GCS_DISK].includes(actionType);
+    const account = await this.prisma.cloudAccount.findUnique({
+      where: { id: rec.cloudAccountId },
+      select: { organizationId: true, provider: true },
+    });
+    if (!account) return;
 
-    await this.prisma.cloudAction.create({
+    // Rail 1: Check if this resource is protected
+    const isProtected = await this.isProtectedResource(account.organizationId, rec.resourceId);
+    if (isProtected) {
+      this.logger.log(`Skipping action for protected resource ${rec.resourceId}`);
+      return;
+    }
+
+    const isIrreversible = [CloudActionType.DELETE_EBS_VOLUME, CloudActionType.DELETE_GCS_DISK].includes(actionType);
+    const estimatedMonthly = parseFloat(rec.estimatedMonthlySavings.toString());
+    const dailyRate = estimatedMonthly / 30;
+
+    // Build evidence from recommendation metadata
+    const meta = (rec.metadata as Record<string, unknown> | null) ?? {};
+    const evidence: EvidenceData = {
+      idleDays: (meta['idleDays'] as number) ?? undefined,
+      avgCpuPercent: (meta['avgCpuPercent'] as number) ?? undefined,
+      lastActivityAt: (meta['lastActivityAt'] as string) ?? undefined,
+      estimatedWasteMonthly: estimatedMonthly,
+      dailyWasteRate: dailyRate,
+      hasTraffic: (meta['hasTraffic'] as boolean) ?? false,
+      recentDeployment: (meta['recentDeployment'] as boolean) ?? false,
+      anomalyDetected: (meta['anomalyDetected'] as boolean) ?? false,
+    };
+
+    const nameFlags = this.detectCriticalNameFlags(rec.resourceId, rec.resourceType ?? '', rec.title);
+    if (nameFlags.length > 0) evidence.resourceNameFlags = nameFlags;
+
+    const confidenceScore = this.calculateConfidenceScore(evidence, isIrreversible);
+    const verdict = this.generateVerdict(evidence, confidenceScore, nameFlags);
+    const severity = this.computeSeverity(evidence);
+    const reason = this.generateReason(rec, evidence);
+
+    const action = await this.prisma.cloudAction.create({
       data: {
         cloudAccountId: rec.cloudAccountId,
         recommendationId: rec.id,
@@ -53,26 +108,29 @@ export class CloudActionsService {
         region: rec.region ?? undefined,
         isIrreversible,
         estimatedSavings: rec.estimatedMonthlySavings,
+        reason,
+        evidence: evidence as object,
+        confidenceScore,
+        verdict,
+        severity,
       },
     });
 
-    // Create in-app notification for the org
-    const account = await this.prisma.cloudAccount.findUnique({
-      where: { id: rec.cloudAccountId },
-      select: { organizationId: true },
-    });
-    if (account) {
-      await this.createInAppNotification(
-        account.organizationId,
-        NotificationType.CLOUD_ACTION_PENDING,
-        `Action available: ${rec.title}`,
-        `Estimated savings: $${parseFloat(rec.estimatedMonthlySavings.toString()).toFixed(2)}/month. Review and approve in Actions.`,
-        undefined,
-      );
-    }
+    // Create in-app notification with urgency framing
+    const dailyStr = `₹${dailyRate.toFixed(0)}/day`;
+    const severityPrefix = severity === 'CRITICAL' ? '🔥 ' : severity === 'HIGH' ? '⚠️ ' : '';
+    await this.createInAppNotification(
+      account.organizationId,
+      NotificationType.CLOUD_ACTION_PENDING,
+      `${severityPrefix}${rec.title}`,
+      `Losing ${dailyStr} right now. Review and fix in Actions.`,
+      action.id,
+    );
 
-    this.logger.log(`Created pending ${actionType} action for resource ${rec.resourceId}`);
+    this.logger.log(`Created ${severity} ${verdict} ${actionType} action for ${rec.resourceId} (score: ${confidenceScore})`);
   }
+
+  // ── Queries ─────────────────────────────────────────────────────────────────
 
   async findAll(organizationId: string, status?: CloudActionStatus) {
     const accounts = await this.prisma.cloudAccount.findMany({
@@ -91,7 +149,11 @@ export class CloudActionsService {
         cloudAccount: { select: { name: true, provider: true } },
         recommendation: { select: { title: true, description: true } },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [
+        // Sort: CRITICAL first, then HIGH, then LOW
+        { severity: 'asc' }, // 'CRITICAL' < 'HIGH' < 'LOW' alphabetically — reverse in frontend
+        { createdAt: 'desc' },
+      ],
     });
   }
 
@@ -102,21 +164,35 @@ export class CloudActionsService {
     });
     const ids = accounts.map((a) => a.id);
 
-    const [pending, executed, savingsResult] = await Promise.all([
+    const [pending, executed, savingsResult, criticalCount, scheduledCount] = await Promise.all([
       this.prisma.cloudAction.count({ where: { cloudAccountId: { in: ids }, status: CloudActionStatus.PENDING } }),
       this.prisma.cloudAction.count({ where: { cloudAccountId: { in: ids }, status: CloudActionStatus.EXECUTED } }),
       this.prisma.cloudAction.aggregate({
         where: { cloudAccountId: { in: ids }, status: CloudActionStatus.EXECUTED },
         _sum: { estimatedSavings: true },
       }),
+      this.prisma.cloudAction.count({ where: { cloudAccountId: { in: ids }, status: CloudActionStatus.PENDING, severity: 'CRITICAL' } }),
+      this.prisma.cloudAction.count({ where: { cloudAccountId: { in: ids }, scheduledExecuteAt: { not: null }, status: CloudActionStatus.APPROVED } }),
     ]);
+
+    // Sum of daily waste for CRITICAL pending actions
+    const criticalActions = await this.prisma.cloudAction.findMany({
+      where: { cloudAccountId: { in: ids }, status: CloudActionStatus.PENDING, severity: 'CRITICAL' },
+      select: { estimatedSavings: true },
+    });
+    const criticalDailyWaste = criticalActions.reduce((sum, a) => sum + parseFloat(a.estimatedSavings.toString()) / 30, 0);
 
     return {
       pending,
       executed,
       totalSavingsRealized: parseFloat((savingsResult._sum.estimatedSavings ?? new Decimal(0)).toString()),
+      criticalCount,
+      criticalDailyWaste: Math.round(criticalDailyWaste),
+      scheduledCount,
     };
   }
+
+  // ── Actions ─────────────────────────────────────────────────────────────────
 
   async approve(id: string, organizationId: string, userId: string): Promise<void> {
     const action = await this.findAndVerifyOwnership(id, organizationId);
@@ -124,6 +200,9 @@ export class CloudActionsService {
     if (action.status !== CloudActionStatus.PENDING && action.status !== CloudActionStatus.SNOOZED) {
       throw new ForbiddenException('Action is not in a pending state');
     }
+
+    // UNKNOWN verdict cannot be auto-approved — requires explicit human confirmation
+    // (manual approve via this endpoint is always allowed)
 
     await this.prisma.cloudAction.update({
       where: { id },
@@ -147,15 +226,63 @@ export class CloudActionsService {
     await this.findAndVerifyOwnership(id, organizationId);
     await this.prisma.cloudAction.update({
       where: { id },
-      data: { snoozedUntil: addDays(new Date(), days) },
+      data: { status: CloudActionStatus.SNOOZED, snoozedUntil: addDays(new Date(), days) },
     });
   }
 
-  async markExecuted(id: string): Promise<void> {
+  async rollback(id: string, organizationId: string, userId: string): Promise<void> {
+    const action = await this.findAndVerifyOwnership(id, organizationId);
+
+    if (action.status !== CloudActionStatus.EXECUTED) {
+      throw new BadRequestException('Only executed actions can be rolled back');
+    }
+    if (!action.rollbackAvailable) {
+      throw new BadRequestException('This action is not reversible or the rollback window has expired');
+    }
+    if (action.rollbackExpiresAt && action.rollbackExpiresAt < new Date()) {
+      throw new BadRequestException('Rollback window has expired (24 hours)');
+    }
+
+    // Queue the rollback job
+    await this.queue.add(
+      { actionId: id, isRollback: true },
+      { attempts: 3, backoff: { type: 'exponential', delay: 5000 } },
+    );
+
     await this.prisma.cloudAction.update({
       where: { id },
-      data: { status: CloudActionStatus.EXECUTED, executedAt: new Date() },
+      data: {
+        rollbackAvailable: false,
+        rolledBackAt: new Date(),
+        rolledBackBy: userId,
+      },
     });
+
+    this.logger.log(`Rollback queued for action ${id} by ${userId}`);
+  }
+
+  async markExecuted(id: string): Promise<void> {
+    const action = await this.prisma.cloudAction.findUnique({
+      where: { id },
+      select: { isIrreversible: true, cloudAccount: { select: { organizationId: true } } },
+    });
+
+    const rollbackData = action && !action.isIrreversible
+      ? { rollbackAvailable: true, rollbackExpiresAt: addHours(new Date(), 24) }
+      : {};
+
+    await this.prisma.cloudAction.update({
+      where: { id },
+      data: { status: CloudActionStatus.EXECUTED, executedAt: new Date(), ...rollbackData },
+    });
+
+    // Increment org executed actions count for trust plateau tracking
+    if (action?.cloudAccount?.organizationId) {
+      await this.prisma.organization.update({
+        where: { id: action.cloudAccount.organizationId },
+        data: { executedActionsCount: { increment: 1 } },
+      });
+    }
   }
 
   async markFailed(id: string, error: string): Promise<void> {
@@ -170,9 +297,15 @@ export class CloudActionsService {
       where: { status: CloudActionStatus.SNOOZED, snoozedUntil: { lte: new Date() } },
       data: { status: CloudActionStatus.PENDING, snoozedUntil: null },
     });
-    if (result.count > 0) {
-      this.logger.log(`Un-snoozed ${result.count} expired actions`);
-    }
+    if (result.count > 0) this.logger.log(`Un-snoozed ${result.count} expired actions`);
+  }
+
+  async expireRollbacks(): Promise<void> {
+    const result = await this.prisma.cloudAction.updateMany({
+      where: { rollbackAvailable: true, rollbackExpiresAt: { lte: new Date() } },
+      data: { rollbackAvailable: false },
+    });
+    if (result.count > 0) this.logger.log(`Expired rollback window for ${result.count} actions`);
   }
 
   async findById(id: string) {
@@ -196,6 +329,108 @@ export class CloudActionsService {
     });
   }
 
+  // ── Protected Resources ─────────────────────────────────────────────────────
+
+  async isProtectedResource(organizationId: string, resourceId: string): Promise<boolean> {
+    const protected_ = await this.prisma.protectedResource.findUnique({
+      where: { organizationId_resourceId: { organizationId, resourceId } },
+    });
+    return protected_ !== null;
+  }
+
+  async addProtectedResource(
+    organizationId: string,
+    resourceId: string,
+    cloudProvider: string,
+    label: string | undefined,
+    userId: string,
+  ) {
+    return this.prisma.protectedResource.upsert({
+      where: { organizationId_resourceId: { organizationId, resourceId } },
+      create: { organizationId, resourceId, cloudProvider, label, protectedBy: userId },
+      update: { label, protectedBy: userId },
+    });
+  }
+
+  async removeProtectedResource(organizationId: string, id: string, userRole: string): Promise<void> {
+    if (userRole !== 'ADMIN') throw new ForbiddenException('Only admins can remove resource protection');
+    const existing = await this.prisma.protectedResource.findFirst({ where: { id, organizationId } });
+    if (!existing) throw new NotFoundException('Protected resource not found');
+    await this.prisma.protectedResource.delete({ where: { id } });
+  }
+
+  async listProtectedResources(organizationId: string) {
+    return this.prisma.protectedResource.findMany({
+      where: { organizationId },
+      orderBy: { protectedAt: 'desc' },
+    });
+  }
+
+  // ── Trust Layer: Scoring & Verdict ──────────────────────────────────────────
+
+  calculateConfidenceScore(evidence: EvidenceData, isIrreversible: boolean): number {
+    let score = 0;
+    const idleDays = evidence.idleDays ?? 0;
+    const cpu = evidence.avgCpuPercent ?? 100;
+
+    score += idleDays >= 14 ? 30 : idleDays >= 7 ? 15 : 0;
+    score += cpu < 0.5 ? 25 : cpu < 5 ? 12 : 0;
+    score += !isIrreversible ? 20 : 0;
+    score += !evidence.recentDeployment ? 15 : 0;
+    score += !evidence.hasTraffic ? 10 : 0;
+
+    return Math.min(100, score);
+  }
+
+  generateVerdict(evidence: EvidenceData, score: number, nameFlags: string[]): Verdict {
+    // UNKNOWN: low usage but patterns suggest criticality
+    if (nameFlags.length > 0) return 'UNKNOWN';
+
+    // UNKNOWN: suspiciously idle — zero everything (might be waiting, not wasted)
+    const allZero = !evidence.hasTraffic && (evidence.avgCpuPercent ?? 0) < 0.1 && (evidence.idleDays ?? 0) > 3;
+    if (allZero && (evidence.idleDays ?? 0) < 7) return 'UNKNOWN';
+
+    if (score >= 80) return 'SAFE';
+    if (score >= 50) return 'REVIEW';
+    return 'INVESTIGATE';
+  }
+
+  computeSeverity(evidence: EvidenceData): Severity {
+    const daily = evidence.dailyWasteRate ?? 0;
+    const monthly = evidence.estimatedWasteMonthly ?? 0;
+
+    if (daily > 166 || evidence.anomalyDetected) return 'CRITICAL'; // >₹5k/month
+    if (monthly >= 1000) return 'HIGH';
+    return 'LOW';
+  }
+
+  generateEvidenceBullets(evidence: EvidenceData, isIrreversible: boolean): string[] {
+    const bullets: string[] = [];
+    if (evidence.idleDays !== undefined) bullets.push(`Last activity: ${evidence.idleDays} days ago`);
+    if (evidence.avgCpuPercent !== undefined) bullets.push(`Average CPU: ${evidence.avgCpuPercent.toFixed(1)}% over 30 days`);
+    if (evidence.hasTraffic === false) bullets.push('No load balancer traffic detected');
+    if (!isIrreversible) bullets.push('Reversible — can be restarted in ~30 seconds');
+    if (isIrreversible) bullets.push('⚠️ Irreversible action — cannot be undone');
+    if (evidence.recentDeployment) bullets.push('⚠️ Deployment detected recently — verify this is not production');
+    if (evidence.resourceNameFlags?.length) {
+      bullets.push(`⚠️ Resource name suggests criticality (${evidence.resourceNameFlags.join(', ')}) — review before acting`);
+    }
+    return bullets;
+  }
+
+  private generateReason(rec: Recommendation, evidence: EvidenceData): string {
+    const monthly = evidence.estimatedWasteMonthly?.toFixed(0) ?? '?';
+    const daily = evidence.dailyWasteRate?.toFixed(0) ?? '?';
+    const idle = evidence.idleDays !== undefined ? ` has been idle for ${evidence.idleDays} days` : '';
+    const cpu = evidence.avgCpuPercent !== undefined ? ` (avg CPU: ${evidence.avgCpuPercent.toFixed(1)}%)` : '';
+    return `${rec.resourceType ?? 'Resource'} ${rec.resourceId ?? ''}${idle}${cpu}. Estimated waste: ₹${monthly}/month (₹${daily}/day).`;
+  }
+
+  private detectCriticalNameFlags(resourceId: string, resourceType: string, title: string): string[] {
+    const combined = `${resourceId} ${resourceType} ${title}`.toLowerCase();
+    return CRITICAL_NAME_PATTERNS.filter((p) => combined.includes(p));
+  }
+
   private async findAndVerifyOwnership(id: string, organizationId: string) {
     const action = await this.prisma.cloudAction.findFirst({
       where: { id, cloudAccount: { organizationId } },
@@ -211,7 +446,6 @@ export class CloudActionsService {
     if (title.includes('ebs') || rt.includes('volume')) return CloudActionType.DELETE_EBS_VOLUME;
     if (title.includes('gcp') || title.includes('compute engine')) return CloudActionType.STOP_GCP_COMPUTE;
     if (title.includes('ec2') || rt.includes('ec2')) return CloudActionType.STOP_EC2_INSTANCE;
-    // Default for generic idle resources detected via AWS-like patterns
     return CloudActionType.STOP_EC2_INSTANCE;
   }
 }

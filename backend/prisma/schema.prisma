@@ -178,14 +178,22 @@ model Organization {
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
-  members       OrganizationMember[]
-  cloudAccounts CloudAccount[]
-  budgets       Budget[]
-  reports       Report[]
-  subscription  Subscription?
-  auditLogs     AuditLog[]
-  alerts        Alert[]
-  notifications Notification[]
+  // ── Autopilot ─────────────────────────────────────────────────────────────
+  autoApproveMode               String   @default("DISABLED") @map("auto_approve_mode") // DISABLED|SAFE|CONSERVATIVE|AGGRESSIVE
+  autopilotPausedAt             DateTime? @map("autopilot_paused_at")
+  autopilotFirstActionConfirmed Boolean  @default(false) @map("autopilot_first_action_confirmed")
+  autopilotDailyLimit           Int      @default(1) @map("autopilot_daily_limit")
+  executedActionsCount          Int      @default(0) @map("executed_actions_count")
+
+  members            OrganizationMember[]
+  cloudAccounts      CloudAccount[]
+  budgets            Budget[]
+  reports            Report[]
+  subscription       Subscription?
+  auditLogs          AuditLog[]
+  alerts             Alert[]
+  notifications      Notification[]
+  protectedResources ProtectedResource[]
 
   @@map("organizations")
 }
@@ -381,13 +389,47 @@ model CloudAction {
   createdAt        DateTime          @default(now()) @map("created_at")
   updatedAt        DateTime          @updatedAt @map("updated_at")
 
+  // ── Trust Layer ───────────────────────────────────────────────────────────
+  reason           String?                                                      // "EC2 i-0a3f idle 7 days..."
+  evidence         Json?                                                        // { idleDays, avgCpuPercent, lastActivityAt, ... }
+  confidenceScore  Int       @default(0) @map("confidence_score")              // internal only, never shown to user
+  verdict          String?                                                      // 'SAFE'|'REVIEW'|'INVESTIGATE'|'UNKNOWN'
+  severity         String    @default("LOW") @map("severity")                  // 'CRITICAL'|'HIGH'|'LOW'
+  simulationResult Json?     @map("simulation_result")                         // async, non-blocking
+  scheduledExecuteAt DateTime? @map("scheduled_execute_at")                   // Safe Mode 48h deferred execution
+
+  // ── Rollback ─────────────────────────────────────────────────────────────
+  rollbackAvailable Boolean   @default(false) @map("rollback_available")
+  rollbackExpiresAt DateTime? @map("rollback_expires_at")
+  rolledBackAt      DateTime? @map("rolled_back_at")
+  rolledBackBy      String?   @map("rolled_back_by") @db.Uuid
+
   cloudAccount   CloudAccount    @relation(fields: [cloudAccountId], references: [id], onDelete: Cascade)
   recommendation Recommendation? @relation(fields: [recommendationId], references: [id], onDelete: SetNull)
   notifications  Notification[]
 
   @@index([cloudAccountId, status])
   @@index([status, snoozedUntil])
+  @@index([scheduledExecuteAt])
   @@map("cloud_actions")
+}
+
+// ─── Protected Resources ──────────────────────────────────────────────────────
+
+model ProtectedResource {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  resourceId     String   @map("resource_id")
+  cloudProvider  String   @map("cloud_provider")                              // 'AWS'|'GCP'
+  label          String?                                                      // user note: "production fallback"
+  protectedBy    String   @map("protected_by") @db.Uuid                      // userId
+  protectedAt    DateTime @default(now()) @map("protected_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, resourceId])
+  @@index([organizationId])
+  @@map("protected_resources")
 }
 
 // ─── In-App Notifications ─────────────────────────────────────────────────────

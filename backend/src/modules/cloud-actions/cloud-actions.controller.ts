@@ -1,14 +1,27 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { CloudActionsService } from './cloud-actions.service';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
 import { SnoozeActionDto } from './dto/snooze-action.dto';
 import { CloudActionStatus } from '@flareo/shared';
-import { IsEnum, IsOptional } from 'class-validator';
+import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 
 class StatusQuery {
   @IsOptional()
   @IsEnum(CloudActionStatus)
   status?: CloudActionStatus;
+}
+
+class ProtectResourceDto {
+  @IsString()
+  resourceId!: string;
+
+  @IsString()
+  cloudProvider!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  label?: string;
 }
 
 @Controller('cloud-actions')
@@ -45,5 +58,36 @@ export class CloudActionsController {
   ) {
     await this.service.snooze(id, user.organizationId, dto.days);
     return { message: `Action snoozed for ${dto.days} day(s)` };
+  }
+
+  @Post(':id/rollback')
+  async rollback(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
+    await this.service.rollback(id, user.organizationId, user.sub);
+    return { message: 'Rollback queued. Resource will be restored shortly.' };
+  }
+
+  // ── Protected Resources ────────────────────────────────────────────────────
+
+  @Get('protected-resources')
+  async listProtected(@CurrentUser() user: JwtUser) {
+    return this.service.listProtectedResources(user.organizationId);
+  }
+
+  @Post('protected-resources')
+  async protect(@Body() dto: ProtectResourceDto, @CurrentUser() user: JwtUser) {
+    const resource = await this.service.addProtectedResource(
+      user.organizationId,
+      dto.resourceId,
+      dto.cloudProvider,
+      dto.label,
+      user.sub,
+    );
+    return { message: 'Resource protected. Flareo will never touch this resource.', resource };
+  }
+
+  @Delete('protected-resources/:id')
+  async unprotect(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
+    await this.service.removeProtectedResource(user.organizationId, id, user.role);
+    return { message: 'Protection removed' };
   }
 }

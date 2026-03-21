@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { User, Users, CreditCard, Cloud } from 'lucide-react';
+import { User, Users, CreditCard, Cloud, Bot } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const SETTINGS_NAV = [
   { label: 'Profile', href: '/settings/profile', icon: User, desc: 'Name, email, password' },
   { label: 'Cloud Accounts', href: '/settings/cloud-accounts', icon: Cloud, desc: 'API keys & providers' },
+  { label: 'Autopilot', href: '/settings/autopilot', icon: Bot, desc: 'Automation & safety rails' },
   { label: 'Team Members', href: '/settings/members', icon: Users, desc: 'Invite & manage access' },
   { label: 'Billing & Plan', href: '/settings/billing', icon: CreditCard, desc: 'Subscription & usage' },
 ];

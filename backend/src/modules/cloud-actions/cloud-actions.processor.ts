@@ -9,6 +9,7 @@ import { CloudProvider, NotificationType, CloudActionType } from '@flareo/shared
 
 interface ActionJobData {
   actionId: string;
+  isRollback?: boolean;
 }
 
 @Processor(CLOUD_ACTIONS_QUEUE)
@@ -24,10 +25,10 @@ export class CloudActionsProcessor {
 
   @Process({ concurrency: 2 })
   async processAction(job: Job<ActionJobData>): Promise<void> {
-    const { actionId } = job.data;
+    const { actionId, isRollback = false } = job.data;
     const action = await this.service.findById(actionId);
 
-    this.logger.log(`Executing action ${actionId}: ${action.type} on ${action.resourceId}`);
+    this.logger.log(`${isRollback ? 'Rolling back' : 'Executing'} action ${actionId}: ${action.type} on ${action.resourceId}`);
 
     try {
       const credentials = await this.cloudAccountsService.getDecryptedCredentials(
@@ -38,36 +39,51 @@ export class CloudActionsProcessor {
       const region = action.region ?? 'us-east-1';
 
       if (action.cloudAccount.provider === CloudProvider.AWS) {
-        await this.executeAwsAction(action.type as CloudActionType, credentials, action.resourceId, region, action.metadata as Record<string, string> | null);
+        await this.executeAwsAction(action.type as CloudActionType, credentials, action.resourceId, region, action.metadata as Record<string, string> | null, isRollback);
       } else if (action.cloudAccount.provider === CloudProvider.GCP) {
-        await this.executeGcpAction(action.type as CloudActionType, credentials, action.resourceId, region);
+        await this.executeGcpAction(action.type as CloudActionType, credentials, action.resourceId, region, isRollback);
       }
 
-      await this.service.markExecuted(actionId);
+      if (!isRollback) {
+        await this.service.markExecuted(actionId);
 
-      await this.service.createInAppNotification(
-        action.cloudAccount.organizationId,
-        NotificationType.CLOUD_ACTION_EXECUTED,
-        `Action completed: ${action.type.replace(/_/g, ' ')}`,
-        `Resource ${action.resourceId} was successfully actioned. Estimated savings: $${parseFloat(action.estimatedSavings.toString()).toFixed(2)}/month.`,
-        actionId,
-      );
+        const savings = parseFloat(action.estimatedSavings.toString());
+        const dailyRate = savings / 30;
+        await this.service.createInAppNotification(
+          action.cloudAccount.organizationId,
+          NotificationType.CLOUD_ACTION_EXECUTED,
+          `✅ Saved ₹${savings.toFixed(0)}/month`,
+          `${action.resourceId} stopped. You just saved ₹${dailyRate.toFixed(0)}/day. ${!action.isIrreversible ? 'Undo available for 24 hours.' : ''}`,
+          actionId,
+        );
+      } else {
+        await this.service.createInAppNotification(
+          action.cloudAccount.organizationId,
+          NotificationType.CLOUD_ACTION_EXECUTED,
+          `↩️ Action rolled back`,
+          `${action.resourceId} has been restored successfully.`,
+          actionId,
+        );
+      }
 
-      this.logger.log(`Action ${actionId} executed successfully`);
+      this.logger.log(`Action ${actionId} ${isRollback ? 'rolled back' : 'executed'} successfully`);
     } catch (err) {
       const msg = (err as Error).message;
-      this.logger.error(`Action ${actionId} failed: ${msg}`);
-      await this.service.markFailed(actionId, msg);
+      this.logger.error(`Action ${actionId} ${isRollback ? 'rollback' : 'execution'} failed: ${msg}`);
+
+      if (!isRollback) {
+        await this.service.markFailed(actionId, msg);
+      }
 
       await this.service.createInAppNotification(
         action.cloudAccount.organizationId,
         NotificationType.CLOUD_ACTION_FAILED,
         `Action failed: ${action.type.replace(/_/g, ' ')}`,
-        `Could not action resource ${action.resourceId}. Error: ${msg}`,
+        `Could not ${isRollback ? 'roll back' : 'action'} resource ${action.resourceId}. Error: ${msg}`,
         actionId,
       );
 
-      throw err; // Let Bull handle retries
+      throw err;
     }
   }
 
@@ -77,12 +93,21 @@ export class CloudActionsProcessor {
     resourceId: string,
     region: string,
     metadata: Record<string, string> | null,
+    isRollback: boolean,
   ): Promise<void> {
     const creds = {
       accessKeyId: credentials['accessKeyId']!,
       secretAccessKey: credentials['secretAccessKey']!,
       sessionToken: credentials['sessionToken'],
     };
+
+    if (isRollback) {
+      if (type === CloudActionType.STOP_EC2_INSTANCE) {
+        await this.awsActions.startInstance(creds, resourceId, region);
+        return;
+      }
+      throw new Error(`Rollback not supported for action type: ${type}`);
+    }
 
     switch (type) {
       case CloudActionType.STOP_EC2_INSTANCE:
@@ -104,12 +129,17 @@ export class CloudActionsProcessor {
     credentials: Record<string, string>,
     resourceId: string,
     zone: string,
+    isRollback: boolean,
   ): Promise<void> {
     const creds = {
       clientEmail: credentials['clientEmail']!,
       privateKey: credentials['privateKey']!,
       projectId: credentials['projectId']!,
     };
+
+    if (isRollback) {
+      throw new Error(`GCP rollback not yet supported for type: ${type}`);
+    }
 
     switch (type) {
       case CloudActionType.STOP_GCP_COMPUTE:

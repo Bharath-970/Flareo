@@ -247,6 +247,58 @@ export class OrganizationsService {
     });
   }
 
+  // ── Autopilot Settings ────────────────────────────────────────────────────
+
+  async getAutopilotSettings(organizationId: string, userId: string) {
+    await this.assertMembership(organizationId, userId);
+    return this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: {
+        autoApproveMode: true,
+        autopilotPausedAt: true,
+        autopilotFirstActionConfirmed: true,
+        autopilotDailyLimit: true,
+        executedActionsCount: true,
+      },
+    });
+  }
+
+  async updateAutopilotSettings(
+    organizationId: string,
+    userId: string,
+    settings: { autoApproveMode?: string; autopilotDailyLimit?: number },
+  ) {
+    await this.assertRole(organizationId, userId, [Role.ADMIN]);
+    return this.prisma.organization.update({
+      where: { id: organizationId },
+      data: settings,
+      select: { autoApproveMode: true, autopilotDailyLimit: true },
+    });
+  }
+
+  async killSwitch(organizationId: string, userId: string) {
+    await this.assertRole(organizationId, userId, [Role.ADMIN]);
+
+    // Return all APPROVED/EXECUTING actions to PENDING
+    const result = await this.prisma.cloudAction.updateMany({
+      where: {
+        cloudAccount: { organizationId },
+        status: { in: ['APPROVED', 'EXECUTING'] as never[] },
+      },
+      data: { status: 'PENDING' as never },
+    });
+
+    // Disable autopilot and record kill timestamp
+    await this.prisma.organization.update({
+      where: { id: organizationId },
+      data: { autoApproveMode: 'DISABLED', autopilotPausedAt: new Date() },
+    });
+
+    this.logger.warn(`🚨 Kill switch activated for org ${organizationId} by ${userId}. ${result.count} actions returned to PENDING.`);
+
+    return { actionsReturned: result.count, message: `Autopilot disabled. ${result.count} actions returned to pending review.` };
+  }
+
   private async assertMembership(organizationId: string, userId: string): Promise<void> {
     const member = await this.prisma.organizationMember.findUnique({
       where: { organizationId_userId: { organizationId, userId } },
