@@ -147,15 +147,11 @@ jobs:
           # Install all production deps with npm (flat, no symlinks)
           cd deploy-pkg && npm install --production --legacy-peer-deps
 
-          # Copy the pre-generated Prisma client (pnpm may place it at root or backend level)
-          PRISMA_SRC=$(find .. -path "*/.prisma/client/schema.prisma" -not -path "*/deploy-pkg/*" 2>/dev/null | head -1 | sed 's|/client/schema.prisma||')
-          if [ -n "$PRISMA_SRC" ]; then
-            echo "Found .prisma at: $PRISMA_SRC"
-            mkdir -p node_modules/.prisma
-            cp -r "$PRISMA_SRC" node_modules/.prisma/client
-          else
-            echo "ERROR: .prisma/client not found" && exit 1
-          fi
+          # Install matching prisma CLI and generate client with correct binary for this platform
+          PRISMA_VERSION=$(node -e "console.log(require('./node_modules/@prisma/client/package.json').version)")
+          echo "Generating Prisma client v${PRISMA_VERSION}"
+          npm install --no-save "prisma@${PRISMA_VERSION}" --legacy-peer-deps
+          npx prisma generate --schema=./prisma/schema.prisma
 
           # Add @flareo/shared AFTER npm install so it doesn't get pruned
           mkdir -p node_modules/@flareo/shared
