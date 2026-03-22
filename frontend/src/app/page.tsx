@@ -1285,7 +1285,7 @@ function Pricing() {
 /* ─── About ──────────────────────────────────────────────────────────── */
 function About() {
   const pillars = [
-    { title: 'Built to act, not just report', body: 'Most cloud cost tools show you the problem. Flareo fixes it. Autopilot handles routine cleanup automatically — idle instances, orphaned volumes, over-provisioned resources — so your team spends zero time on manual remediation.' },
+    { title: 'Built for engineers', body: 'We know you have better things to do than stare at billing dashboards. Flareo surfaces what matters — anomalies, savings, forecasts — so you can get back to building.' },
     { title: 'Privacy first', body: 'Cloud credentials are encrypted with AES-256-GCM before touching the database — every record gets a unique IV, the auth tag detects tampering. Session tokens live only in httpOnly, SameSite=strict cookies. AWS and GCP credentials are verified against real cloud APIs before storage. Rate limiting, input sanitization, and account lockout are on by default for every account.' },
     { title: 'No vendor lock-in', body: 'Works across AWS, GCP, Azure, and DigitalOcean simultaneously. Export everything as CSV or PDF any time — your data is always yours.' },
   ];
@@ -1330,11 +1330,11 @@ function FinalCTA() {
       <div className="relative max-w-2xl mx-auto px-6 text-center">
         <FadeUp>
           <h2 className="font-serif text-5xl md:text-6xl font-bold text-stone-900 dark:text-gray-100 leading-[1.1] mb-5">
-            Turn on autopilot.<br />
-            <span className="italic text-blue-600">Stop the waste.</span>
+            Ready to cut your<br />
+            <span className="italic text-blue-600">cloud bill?</span>
           </h2>
           <p className="text-stone-500 dark:text-gray-400 text-base mb-9">
-            Connect your first cloud account in 2 minutes. Your first recommendations in under an hour.
+            Join teams already saving thousands every month with Flareo.
           </p>
           <Link href="/register"
             className="group inline-flex items-center gap-2 bg-stone-900 text-white font-semibold text-sm px-8 py-4 rounded-full hover:bg-stone-700 transition-colors shadow-xl shadow-stone-900/15">
