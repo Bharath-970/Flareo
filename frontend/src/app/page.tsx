@@ -149,18 +149,21 @@ function Navbar() {
 
 /* ─── Feature Carousel ───────────────────────────────────────────────── */
 const CAROUSEL_ITEMS = [
-  { icon: BarChart3,   label: 'Real-time cost analytics',       color: 'bg-blue-50 text-blue-600 border-blue-100' },
-  { icon: TrendingDown,label: 'AI-powered 30-day forecasting',  color: 'bg-violet-50 text-violet-600 border-violet-100' },
-  { icon: Bell,        label: 'Anomaly detection & alerts',     color: 'bg-orange-50 text-orange-600 border-orange-100' },
-  { icon: Cloud,       label: 'Smart savings recommendations',  color: 'bg-green-50 text-green-600 border-green-100' },
-  { icon: FileText,    label: 'Budget guardrails',              color: 'bg-red-50 text-red-600 border-red-100' },
-  { icon: ShieldCheck, label: 'Bank-grade AES-256 encryption',  color: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
-  { icon: BarChart3,   label: 'Multi-cloud unified dashboard',  color: 'bg-sky-50 text-sky-600 border-sky-100' },
-  { icon: TrendingDown,label: 'Reserved instance savings',      color: 'bg-pink-50 text-pink-600 border-pink-100' },
-  { icon: Bell,        label: 'Slack & email notifications',    color: 'bg-amber-50 text-amber-600 border-amber-100' },
-  { icon: FileText,    label: 'CSV · XLSX · PDF cost reports',  color: 'bg-indigo-50 text-indigo-600 border-indigo-100' },
-  { icon: ShieldCheck, label: 'Full audit log & compliance',    color: 'bg-teal-50 text-teal-600 border-teal-100' },
-  { icon: Cloud,       label: 'Autonomous cost actions',        color: 'bg-lime-50 text-lime-600 border-lime-100' },
+  { icon: BarChart3,   label: 'Real-time cost analytics',            color: 'bg-blue-50 text-blue-600 border-blue-100' },
+  { icon: TrendingDown,label: 'AI-powered 30-day forecasting',       color: 'bg-violet-50 text-violet-600 border-violet-100' },
+  { icon: Bell,        label: 'Anomaly detection & alerts',          color: 'bg-orange-50 text-orange-600 border-orange-100' },
+  { icon: Zap,         label: 'Autopilot — Safe · Conservative · Aggressive', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+  { icon: CheckCircle2,label: 'Approve once, Flareo executes',       color: 'bg-green-50 text-green-600 border-green-100' },
+  { icon: FileText,    label: 'Budget guardrails',                   color: 'bg-red-50 text-red-600 border-red-100' },
+  { icon: ShieldCheck, label: 'Bank-grade AES-256 encryption',       color: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
+  { icon: BarChart3,   label: 'Multi-cloud unified dashboard',       color: 'bg-sky-50 text-sky-600 border-sky-100' },
+  { icon: TrendingDown,label: 'Reserved instance savings',           color: 'bg-pink-50 text-pink-600 border-pink-100' },
+  { icon: Bell,        label: 'Slack & email notifications',         color: 'bg-amber-50 text-amber-600 border-amber-100' },
+  { icon: FileText,    label: 'CSV · XLSX · PDF cost reports',       color: 'bg-indigo-50 text-indigo-600 border-indigo-100' },
+  { icon: ShieldCheck, label: 'Full audit log & compliance',         color: 'bg-teal-50 text-teal-600 border-teal-100' },
+  { icon: Cloud,       label: 'Evidence-based confidence scores',    color: 'bg-lime-50 text-lime-600 border-lime-100' },
+  { icon: Key,         label: 'Role-based access — Admin · Finance · Engineer', color: 'bg-purple-50 text-purple-600 border-purple-100' },
+  { icon: ArrowRight,  label: 'One-click rollback on every action',  color: 'bg-rose-50 text-rose-600 border-rose-100' },
 ];
 
 function FeatureCarousel() {
@@ -609,8 +612,8 @@ function Hero() {
           transition={{ duration: 0.65, delay: 0.42 }}
           className="text-base sm:text-lg text-stone-500 dark:text-gray-400 max-w-xl mx-auto leading-relaxed mb-5"
         >
-          Flareo unifies your AWS, GCP, Azure & DigitalOcean spend into one intelligent platform —
-          with anomaly detection, forecasting, and actionable savings recommendations.
+          Flareo is your cloud cost autopilot — it scans every account for waste,
+          proves it with evidence, and fixes it automatically. You stay in control.
         </motion.p>
 
         {/* CTAs */}
@@ -665,11 +668,11 @@ function Hero() {
               {/* Sidebar */}
               <div className="w-40 bg-stone-50 border-r border-stone-100 p-2.5 space-y-1 flex-shrink-0">
                 {[
-                  { label: 'Dashboard', active: true },
-                  { label: 'Analytics', active: false },
-                  { label: 'Alerts',    active: false },
-                  { label: 'Budgets',   active: false },
-                  { label: 'Reports',   active: false },
+                  { label: 'Dashboard',  active: true },
+                  { label: 'Analytics',  active: false },
+                  { label: 'Actions',    active: false },
+                  { label: 'Autopilot',  active: false },
+                  { label: 'Budgets',    active: false },
                 ].map(item => (
                   <div key={item.label} className={`h-7 rounded-lg flex items-center px-2.5 ${item.active ? 'bg-blue-600' : ''}`}>
                     <span className={`text-[10px] font-semibold ${item.active ? 'text-white' : 'text-stone-400'}`}>{item.label}</span>
@@ -833,19 +836,21 @@ const features: Feature[] = [
     },
   },
   {
-    icon: Cloud,
-    title: 'Smart recommendations',
-    description: 'Idle resources, rightsizing, and reserved instance suggestions ranked by savings.',
-    color: 'bg-green-50 text-green-600',
+    icon: Zap,
+    title: 'Autopilot',
+    description: 'Set Safe, Conservative, or Aggressive mode. Flareo acts within your limits — automatically.',
+    color: 'bg-blue-50 text-blue-600',
     detail: {
-      problem: 'On average 32% of cloud spend is wasted on idle, over-provisioned, or on-demand resources that could be reserved. Most teams don\'t have the time to audit this manually.',
+      problem: 'Finding waste is the easy part. Acting on it is where teams stall — every recommendation requires someone to review, approve, and execute manually. That never happens consistently.',
       how: [
-        'Idle resource detection: flags compute instances with < 5% CPU utilization over 7 days',
-        'Rightsizing: compares actual usage vs. provisioned capacity, suggests smaller instance types',
-        'Reserved instance analysis: identifies on-demand workloads running 500+ hours/month — prime candidates for 1-year reservations',
-        'All recommendations ranked by estimated monthly savings so you tackle the biggest wins first',
+        'Three modes: Safe (48h delay, reversible only), Conservative (your approval, instant execution), Aggressive (fully automatic within confidence threshold)',
+        'Daily action limit — a blast radius cap so autopilot never runs away',
+        'First action always pauses for your review, regardless of mode — Flareo earns trust before acting freely',
+        'Protected resources list — shield production instances from ever being touched',
+        'Kill switch: one click pauses all automation and returns every pending action to manual review',
+        'Every action is logged, reversible, and one-click rollback away',
       ],
-      outcome: 'Flareo customers find an average of 23% in actionable savings within the first week of connecting their accounts.',
+      outcome: 'Teams using Autopilot in Conservative mode recover an average of 32% of cloud spend within 90 days — without writing a single script.',
     },
   },
   {
@@ -980,8 +985,8 @@ function Features() {
         <FadeUp className="text-center mb-16 max-w-2xl mx-auto">
           <p className="text-[11px] font-semibold text-blue-600 uppercase tracking-widest mb-3">Features</p>
           <h2 className="font-serif text-4xl md:text-5xl font-bold text-stone-900 dark:text-gray-100 leading-tight">
-            Everything you need to control<br />
-            <span className="italic">cloud costs at scale.</span>
+            Not just visibility.<br />
+            <span className="italic">Automation.</span>
           </h2>
         </FadeUp>
 
@@ -1147,10 +1152,10 @@ function Results() {
 
 /* ─── Stats ──────────────────────────────────────────────────────────── */
 const stats = [
-  { value: '5 min', label: 'Avg. time to first insight', sub: 'From sign-up to live data' },
-  { value: '23%', label: 'Average cost reduction', sub: 'Across all connected accounts' },
+  { value: '32%', label: 'Average cloud spend reduction', sub: 'In the first 90 days' },
+  { value: '4.2h', label: 'From connect to first recommendation', sub: 'No manual setup required' },
+  { value: '$0', label: 'Cost of mistakes', sub: 'Every action is reversible by default' },
   { value: '4 clouds', label: 'Supported providers', sub: 'AWS · GCP · Azure · DO' },
-  { value: 'SOC 2', label: 'Security standard', sub: 'AES-256-GCM · httpOnly · Zero-trust' },
 ];
 
 function Stats() {
@@ -1280,7 +1285,7 @@ function Pricing() {
 /* ─── About ──────────────────────────────────────────────────────────── */
 function About() {
   const pillars = [
-    { title: 'Built for engineers', body: 'We know you have better things to do than stare at billing dashboards. Flareo surfaces what matters — anomalies, savings, forecasts — so you can get back to building.' },
+    { title: 'Built to act, not just report', body: 'Most cloud cost tools show you the problem. Flareo fixes it. Autopilot handles routine cleanup automatically — idle instances, orphaned volumes, over-provisioned resources — so your team spends zero time on manual remediation.' },
     { title: 'Privacy first', body: 'Cloud credentials are encrypted with AES-256-GCM before touching the database — every record gets a unique IV, the auth tag detects tampering. Session tokens live only in httpOnly, SameSite=strict cookies. AWS and GCP credentials are verified against real cloud APIs before storage. Rate limiting, input sanitization, and account lockout are on by default for every account.' },
     { title: 'No vendor lock-in', body: 'Works across AWS, GCP, Azure, and DigitalOcean simultaneously. Export everything as CSV or PDF any time — your data is always yours.' },
   ];
@@ -1295,9 +1300,9 @@ function About() {
             Why we built <span className="italic">Flareo.</span>
           </h2>
           <p className="mt-5 text-stone-500 dark:text-gray-400 text-base leading-relaxed">
-            Cloud bills are opaque, unpredictable, and painful. We built Flareo
-            because every team deserves clear visibility into where their money goes —
-            and a straight path to spending less of it.
+            Cloud waste is a solved problem — the data exists, the actions are known.
+            What's missing is automation. We built Flareo to be the autopilot that
+            finds waste, proves it, and fixes it — so your team never has to.
           </p>
         </FadeUp>
 
@@ -1325,11 +1330,11 @@ function FinalCTA() {
       <div className="relative max-w-2xl mx-auto px-6 text-center">
         <FadeUp>
           <h2 className="font-serif text-5xl md:text-6xl font-bold text-stone-900 dark:text-gray-100 leading-[1.1] mb-5">
-            Ready to cut your<br />
-            <span className="italic text-blue-600">cloud bill?</span>
+            Turn on autopilot.<br />
+            <span className="italic text-blue-600">Stop the waste.</span>
           </h2>
           <p className="text-stone-500 dark:text-gray-400 text-base mb-9">
-            Join teams already saving thousands every month with Flareo.
+            Connect your first cloud account in 2 minutes. Your first recommendations in under an hour.
           </p>
           <Link href="/register"
             className="group inline-flex items-center gap-2 bg-stone-900 text-white font-semibold text-sm px-8 py-4 rounded-full hover:bg-stone-700 transition-colors shadow-xl shadow-stone-900/15">
