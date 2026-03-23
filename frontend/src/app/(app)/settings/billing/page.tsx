@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
@@ -8,6 +8,7 @@ import { formatCurrency } from '@/lib/utils';
 import { PLAN_CONFIGS } from '@flareo/shared';
 import { PlanTier } from '@flareo/shared';
 import { CheckCircle, Zap } from 'lucide-react';
+import Script from 'next/script';
 
 interface SubscriptionResponse {
   data: {
@@ -30,6 +31,7 @@ interface CheckoutResponse {
 export default function BillingPage() {
   const { organization } = useAuthStore();
   const [loading, setLoading] = useState<PlanTier | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const { data: sub } = useQuery({
     queryKey: ['subscription'],
@@ -61,17 +63,29 @@ export default function BillingPage() {
       rzp.open();
       setLoading(null);
     },
-    onError: () => setLoading(null),
+    onError: (err: unknown) => {
+      setLoading(null);
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed to start checkout. Please try again.';
+      setError(msg);
+    },
   });
 
   const currency = organization?.currency ?? 'INR';
 
   return (
     <div className="space-y-6 max-w-4xl">
+      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Billing & Plan</h1>
         <p className="text-gray-500 mt-1">Manage your Flareo subscription</p>
       </div>
+
+      {error && (
+        <div className="flex items-center justify-between px-4 py-3 rounded-xl text-sm font-medium bg-red-50 border border-red-200 text-red-800">
+          <span>{error}</span>
+          <button onClick={() => setError(null)} className="ml-4 opacity-60 hover:opacity-100">✕</button>
+        </div>
+      )}
 
       {/* Current plan */}
       {sub && (
