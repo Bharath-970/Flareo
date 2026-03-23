@@ -192,6 +192,10 @@ jobs:
             tar -xzf deploy-pkg.tar.gz
             sudo rm -rf /app/flareo-api
             sudo mv deploy-pkg /app/flareo-api
+            # Restore persistent .env (created manually on EC2 once)
+            if [ -f /app/.env ]; then
+              cp /app/.env /app/flareo-api/.env
+            fi
             cd /app/flareo-api
             npx prisma migrate deploy --schema=./prisma/schema.prisma
             pm2 restart flareo-api || pm2 start dist/main.js --name flareo-api
