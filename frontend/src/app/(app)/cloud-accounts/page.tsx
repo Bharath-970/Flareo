@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
@@ -38,6 +38,14 @@ const statusIcon: Record<string, React.ReactNode> = {
 };
 
 export default function CloudAccountsPage() {
+  return (
+    <Suspense fallback={<TableSkeleton rows={4} />}>
+      <CloudAccountsContent />
+    </Suspense>
+  );
+}
+
+function CloudAccountsContent() {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
