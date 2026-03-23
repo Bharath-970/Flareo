@@ -19,6 +19,7 @@ export interface CloudProviderCredentials {
   sessionToken?: string;
   region?: string;
   roleArn?: string;
+  externalId?: string; // AWS IAM Role external ID
 
   // GCP
   projectId?: string;
@@ -32,6 +33,10 @@ export interface CloudProviderCredentials {
 
   // DigitalOcean
   apiToken?: string;
+
+  // OAuth (GCP / Azure / DO)
+  accessToken?: string;  // short-lived OAuth access token
+  refreshToken?: string; // long-lived refresh token
 }
 
 export interface ICloudProvider {

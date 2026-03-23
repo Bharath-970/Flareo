@@ -225,6 +225,9 @@ model CloudAccount {
   accountId       String?       @map("account_id")
   encryptedCreds  String        @map("encrypted_creds")
   credIv          String        @map("cred_iv")
+  connectionType  String        @default("keys") @map("connection_type") // "keys" | "role" | "oauth"
+  externalId      String?       @map("external_id")                       // AWS IAM Role external ID
+  tokenExpiresAt  DateTime?     @map("token_expires_at")                  // OAuth token expiry
   status          AccountStatus @default(PENDING_VERIFICATION)
   lastSyncAt      DateTime?     @map("last_sync_at")
   lastSyncError   String?       @map("last_sync_error")

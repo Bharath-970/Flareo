@@ -9,13 +9,18 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
+  Res,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { Request } from 'express';
+import { Request, Response } from 'express';
+import { randomUUID } from 'crypto';
 import { CloudAccountsService } from './cloud-accounts.service';
+import { OAuthService } from './oauth.service';
 import { CreateCloudAccountDto } from './dto/create-cloud-account.dto';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
+import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '@flareo/shared';
 import { SanitizationPipe } from '../../common/pipes/sanitization.pipe';
@@ -25,6 +30,7 @@ import { AuditLogService } from '../../common/services/audit-log.service';
 export class CloudAccountsController {
   constructor(
     private readonly cloudAccountsService: CloudAccountsService,
+    private readonly oauthService: OAuthService,
     private readonly auditLog: AuditLogService,
   ) {}
 
@@ -99,5 +105,68 @@ export class CloudAccountsController {
       resourceId: id,
       ipAddress: req.ip,
     });
+  }
+
+  // ─── AWS IAM Role Setup ─────────────────────────────────────────────────────
+
+  /**
+   * Returns a fresh externalId + Flareo's AWS account ID so the frontend can
+   * build the CloudFormation launch URL.
+   */
+  @Get('aws-setup')
+  @Roles(Role.ADMIN, Role.FINANCE)
+  awsSetup() {
+    return {
+      externalId: randomUUID(),
+      flareoAccountId: process.env['FLAREO_AWS_ACCOUNT_ID'] ?? '',
+    };
+  }
+
+  // ─── OAuth Flow ─────────────────────────────────────────────────────────────
+
+  /**
+   * Returns the signed OAuth authorize URL for the given provider.
+   * Frontend redirects the user's browser to that URL via window.location.href.
+   */
+  @Get('oauth/:provider/authorize')
+  @Roles(Role.ADMIN, Role.FINANCE)
+  oauthAuthorize(
+    @Param('provider') provider: string,
+    @CurrentUser() user: JwtUser,
+    @Query('name') accountName: string,
+    @Query('projectId') projectId?: string,
+    @Query('subscriptionId') subscriptionId?: string,
+  ) {
+    const state = this.oauthService.buildStateToken({
+      userId: user.sub,
+      orgId: user.organizationId,
+      accountName,
+      projectId,
+      subscriptionId,
+    });
+    const url = this.oauthService.buildAuthorizeUrl(provider.toUpperCase(), state);
+    return { url };
+  }
+
+  /**
+   * OAuth callback — @Public() because the browser arrives here from the provider
+   * with no Flareo cookie. State JWT carries the user context.
+   */
+  @Get('oauth/:provider/callback')
+  @Public()
+  async oauthCallback(
+    @Param('provider') provider: string,
+    @Query('code') code: string,
+    @Query('state') state: string,
+    @Res() res: Response,
+  ) {
+    const frontendUrl = process.env['FRONTEND_URL'] ?? 'https://app.flareo.in';
+    try {
+      await this.cloudAccountsService.createFromOAuth(provider.toUpperCase(), code, state);
+      return res.redirect(`${frontendUrl}/cloud-accounts?connected=true`);
+    } catch (err) {
+      const msg = encodeURIComponent((err as Error).message ?? 'connection_failed');
+      return res.redirect(`${frontendUrl}/cloud-accounts?error=${msg}`);
+    }
   }
 }

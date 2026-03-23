@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { format } from 'date-fns';
 import { Plus, Cloud, CheckCircle, XCircle, Clock, Trash2 } from 'lucide-react';
@@ -38,6 +39,21 @@ const statusIcon: Record<string, React.ReactNode> = {
 
 export default function CloudAccountsPage() {
   const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get('connected') === 'true') {
+      setBanner({ type: 'success', message: 'Cloud account connected successfully!' });
+      void queryClient.invalidateQueries({ queryKey: ['cloud-accounts'] });
+      // Clean URL
+      window.history.replaceState({}, '', '/cloud-accounts');
+    } else if (searchParams.get('error')) {
+      const msg = decodeURIComponent(searchParams.get('error') ?? 'Connection failed.');
+      setBanner({ type: 'error', message: msg });
+      window.history.replaceState({}, '', '/cloud-accounts');
+    }
+  }, [searchParams, queryClient]);
 
   const { data, isLoading } = useQuery({
     queryKey: ['cloud-accounts'],
@@ -58,6 +74,18 @@ export default function CloudAccountsPage() {
 
   return (
     <div className="space-y-6">
+      {banner && (
+        <div
+          className={`flex items-center justify-between px-4 py-3 rounded-xl text-sm font-medium ${
+            banner.type === 'success'
+              ? 'bg-green-50 border border-green-200 text-green-800'
+              : 'bg-red-50 border border-red-200 text-red-800'
+          }`}
+        >
+          <span>{banner.message}</span>
+          <button onClick={() => setBanner(null)} className="ml-4 text-current opacity-60 hover:opacity-100">✕</button>
+        </div>
+      )}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Cloud Accounts</h1>

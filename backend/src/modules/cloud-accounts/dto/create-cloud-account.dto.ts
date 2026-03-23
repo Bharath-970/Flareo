@@ -10,8 +10,20 @@ export class CreateCloudAccountDto {
   @MaxLength(100)
   name!: string;
 
+  // Standard credentials (access keys, service account key, etc.)
+  // Optional when roleArn is present (AWS IAM Role flow)
+  @IsOptional()
   @IsObject()
-  credentials!: Record<string, string>;
+  credentials?: Record<string, string>;
+
+  // AWS IAM Role flow
+  @IsOptional()
+  @IsString()
+  roleArn?: string;
+
+  @IsOptional()
+  @IsString()
+  externalId?: string;
 
   @IsOptional()
   @IsObject()

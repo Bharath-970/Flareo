@@ -29,10 +29,12 @@ export class DigitalOceanProvider implements ICloudProvider {
   private readonly doApiBase = 'https://api.digitalocean.com/v2';
 
   private getAxios(credentials: CloudProviderCredentials): AxiosInstance {
+    // Support both legacy apiToken and OAuth accessToken
+    const token = credentials.apiToken ?? credentials.accessToken;
     return axios.create({
       baseURL: this.doApiBase,
       headers: {
-        Authorization: `Bearer ${credentials.apiToken}`,
+        Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
       timeout: 25000,

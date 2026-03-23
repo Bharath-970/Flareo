@@ -12,6 +12,7 @@ import { AwsProvider } from './providers/aws.provider';
 import { GcpProvider } from './providers/gcp.provider';
 import { AzureProvider } from './providers/azure.provider';
 import { DigitalOceanProvider } from './providers/digitalocean.provider';
+import { OAuthService } from './oauth.service';
 import { CloudProvider, AccountStatus } from '@flareo/shared';
 import { CloudProviderCredentials } from './interfaces/cloud-provider.interface';
 
@@ -25,13 +26,63 @@ export class CloudAccountsService {
     private readonly gcpProvider: GcpProvider,
     private readonly azureProvider: AzureProvider,
     private readonly doProvider: DigitalOceanProvider,
+    private readonly oauthService: OAuthService,
   ) {}
 
   async create(organizationId: string, dto: CreateCloudAccountDto) {
     // Check subscription limit
     await this.checkAccountLimit(organizationId);
 
-    // Verify credentials with the provider
+    // ── AWS IAM Role path ──────────────────────────────────────────────────────
+    if (dto.provider === CloudProvider.AWS && dto.roleArn) {
+      const externalId = dto.externalId ?? '';
+      const isValid = await this.awsProvider.verifyRole(dto.roleArn, externalId);
+      if (!isValid) {
+        throw new BadRequestException(
+          'Could not assume the IAM role. Verify the role ARN and external ID, and ensure the trust policy is correct.',
+        );
+      }
+
+      // Get account ID via the role
+      let accountId: string | undefined;
+      try {
+        const creds = await this.awsProvider.getCredentialsFromRole(dto.roleArn, externalId);
+        accountId = await this.awsProvider.getAccountId(creds);
+      } catch {
+        // Non-fatal
+      }
+
+      // Store only the role ARN (no long-lived keys)
+      const { ciphertext, iv } = encryptJson({ roleArn: dto.roleArn });
+
+      const account = await this.prisma.cloudAccount.create({
+        data: {
+          organizationId,
+          provider: dto.provider,
+          name: dto.name,
+          accountId,
+          encryptedCreds: ciphertext,
+          credIv: iv,
+          connectionType: 'role',
+          externalId,
+          status: AccountStatus.ACTIVE,
+          metadata: (dto.metadata ?? undefined) as never,
+        },
+      });
+
+      this.logger.log(
+        `Cloud account (IAM Role) created: ${account.id} | org: ${organizationId}`,
+      );
+      return this.sanitizeAccount(account);
+    }
+
+    // ── Standard keys path ────────────────────────────────────────────────────
+    if (!dto.credentials) {
+      throw new BadRequestException(
+        'Either credentials or roleArn must be provided.',
+      );
+    }
+
     const provider = this.getProvider(dto.provider);
     const credentials = dto.credentials as CloudProviderCredentials;
 
@@ -61,6 +112,7 @@ export class CloudAccountsService {
         accountId,
         encryptedCreds: ciphertext,
         credIv: iv,
+        connectionType: 'keys',
         status: AccountStatus.ACTIVE,
         metadata: (dto.metadata ?? undefined) as never,
       },
@@ -70,8 +122,69 @@ export class CloudAccountsService {
       `Cloud account created: ${account.id} | provider: ${dto.provider} | org: ${organizationId}`,
     );
 
-    // Return without credentials
     return this.sanitizeAccount(account);
+  }
+
+  /**
+   * Create a cloud account from an OAuth callback.
+   * Called by the controller after the provider redirects back with a code.
+   */
+  async createFromOAuth(provider: string, code: string, stateStr: string): Promise<void> {
+    // 1. Verify and decode state JWT
+    const state = this.oauthService.verifyStateToken(stateStr);
+    const { userId: _, orgId, accountName, projectId, subscriptionId } = state;
+
+    // 2. Check subscription limit
+    await this.checkAccountLimit(orgId);
+
+    // 3. Exchange code for tokens
+    const tokens = await this.oauthService.exchangeCode(provider, code);
+
+    // 4. Get provider account ID (verify the token works)
+    const accountId = await this.oauthService.getAccountId(provider, tokens.accessToken, {
+      projectId,
+      subscriptionId,
+    });
+
+    // 5. Build credentials payload for storage
+    let credsPayload: CloudProviderCredentials;
+    if (provider === 'DIGITALOCEAN') {
+      // DO provider uses apiToken field
+      credsPayload = {
+        accessToken: tokens.accessToken,
+        apiToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      };
+    } else {
+      credsPayload = {
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        projectId,
+        subscriptionId,
+      };
+    }
+
+    // 6. Encrypt and persist
+    const { ciphertext, iv } = encryptJson(credsPayload);
+    const cloudProvider = provider as CloudProvider;
+
+    const account = await this.prisma.cloudAccount.create({
+      data: {
+        organizationId: orgId,
+        provider: cloudProvider,
+        name: accountName,
+        accountId,
+        encryptedCreds: ciphertext,
+        credIv: iv,
+        connectionType: 'oauth',
+        tokenExpiresAt: tokens.expiresAt,
+        status: AccountStatus.ACTIVE,
+      },
+    });
+
+    this.logger.log(
+      `Cloud account (OAuth) created: ${account.id} | provider: ${provider} | org: ${orgId}`,
+    );
   }
 
   async findAll(organizationId: string) {
@@ -82,6 +195,7 @@ export class CloudAccountsService {
         provider: true,
         name: true,
         accountId: true,
+        connectionType: true,
         status: true,
         lastSyncAt: true,
         lastSyncError: true,
@@ -104,6 +218,7 @@ export class CloudAccountsService {
         provider: true,
         name: true,
         accountId: true,
+        connectionType: true,
         status: true,
         lastSyncAt: true,
         lastSyncError: true,
@@ -144,6 +259,7 @@ export class CloudAccountsService {
       data: {
         encryptedCreds: ciphertext,
         credIv: iv,
+        connectionType: 'keys',
         status: AccountStatus.ACTIVE,
         lastSyncError: null,
       },
@@ -161,7 +277,6 @@ export class CloudAccountsService {
 
     if (!account) throw new NotFoundException('Cloud account not found');
 
-    // Soft delete
     await this.prisma.cloudAccount.update({
       where: { id },
       data: { isActive: false },
@@ -170,22 +285,68 @@ export class CloudAccountsService {
     this.logger.log(`Cloud account soft-deleted: ${id}`);
   }
 
-  // Internal: used by CostSyncService to get decrypted credentials
+  /**
+   * Internal: used by CostSyncService to get decrypted, ready-to-use credentials.
+   * Handles keys, IAM Role, and OAuth (with automatic token refresh).
+   */
   async getDecryptedCredentials(
     accountId: string,
     organizationId: string,
   ): Promise<CloudProviderCredentials> {
     const account = await this.prisma.cloudAccount.findFirst({
       where: { id: accountId, organizationId, isActive: true },
-      select: { encryptedCreds: true, credIv: true },
+      select: {
+        encryptedCreds: true,
+        credIv: true,
+        connectionType: true,
+        externalId: true,
+        tokenExpiresAt: true,
+        provider: true,
+      },
     });
 
     if (!account) throw new NotFoundException('Cloud account not found');
 
-    return decryptJson<CloudProviderCredentials>(
-      account.encryptedCreds,
-      account.credIv,
-    );
+    const creds = decryptJson<CloudProviderCredentials>(account.encryptedCreds, account.credIv);
+
+    // ── IAM Role: return { roleArn, externalId } ──────────────────────────────
+    if (account.connectionType === 'role') {
+      return { ...creds, externalId: account.externalId ?? undefined };
+    }
+
+    // ── OAuth: refresh token if expired ───────────────────────────────────────
+    if (account.connectionType === 'oauth') {
+      const isExpired = account.tokenExpiresAt && account.tokenExpiresAt < new Date();
+      if (isExpired && creds.refreshToken) {
+        try {
+          const refreshed = await this.oauthService.refreshAccessToken(
+            account.provider,
+            creds.refreshToken,
+          );
+          // Persist refreshed token
+          const updated: CloudProviderCredentials = {
+            ...creds,
+            accessToken: refreshed.accessToken,
+            refreshToken: refreshed.refreshToken ?? creds.refreshToken,
+            // Keep apiToken in sync for DO
+            ...(creds.apiToken ? { apiToken: refreshed.accessToken } : {}),
+          };
+          const { ciphertext, iv } = encryptJson(updated);
+          await this.prisma.cloudAccount.update({
+            where: { id: accountId },
+            data: { encryptedCreds: ciphertext, credIv: iv, tokenExpiresAt: refreshed.expiresAt },
+          });
+          return updated;
+        } catch (err) {
+          this.logger.error(`OAuth token refresh failed for ${accountId}: ${(err as Error).message}`);
+          // Return expired creds — the sync job will mark the account as ERROR
+        }
+      }
+      return creds;
+    }
+
+    // ── Default: keys ─────────────────────────────────────────────────────────
+    return creds;
   }
 
   getProvider(providerType: CloudProvider) {
@@ -204,8 +365,7 @@ export class CloudAccountsService {
   }
 
   private sanitizeAccount(account: Record<string, unknown>) {
-    // NEVER return encrypted creds or IV
-    const { ...safe } = account;
+    const { encryptedCreds: _, credIv: __, ...safe } = account;
     return safe;
   }
 
@@ -215,7 +375,7 @@ export class CloudAccountsService {
       select: { cloudAccountLimit: true },
     });
 
-    if (!subscription) return; // No subscription = trial, allow 3
+    if (!subscription) return; // No subscription = trial, allow default
 
     const limit = subscription.cloudAccountLimit;
     if (limit === -1) return; // Unlimited

@@ -6,9 +6,10 @@ exports.PLAN_CONFIGS = {
     [enums_1.PlanTier.STARTER]: {
         tier: enums_1.PlanTier.STARTER,
         name: 'Starter',
-        priceInr: 8299,
+        priceInr: 2099,
         cloudAccountLimit: 3,
         seatLimit: 5,
+        trialDays: 60,
         features: [
             'Up to 3 cloud accounts',
             'Up to 5 team members',
@@ -21,9 +22,10 @@ exports.PLAN_CONFIGS = {
     [enums_1.PlanTier.PROFESSIONAL]: {
         tier: enums_1.PlanTier.PROFESSIONAL,
         name: 'Professional',
-        priceInr: 24999,
+        priceInr: 5999,
         cloudAccountLimit: 10,
         seatLimit: 20,
+        trialDays: 30,
         features: [
             'Up to 10 cloud accounts',
             'Up to 20 team members',
@@ -39,7 +41,7 @@ exports.PLAN_CONFIGS = {
     [enums_1.PlanTier.ENTERPRISE]: {
         tier: enums_1.PlanTier.ENTERPRISE,
         name: 'Enterprise',
-        priceInr: 83299,
+        priceInr: 12999,
         cloudAccountLimit: -1,
         seatLimit: -1,
         features: [

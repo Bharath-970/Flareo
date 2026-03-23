@@ -56,6 +56,9 @@ export class GcpProvider implements ICloudProvider {
   }
 
   private async getAccessToken(credentials: CloudProviderCredentials): Promise<string> {
+    // OAuth path: access token already provided directly
+    if (credentials.accessToken) return credentials.accessToken;
+    // Service account path
     const client = this.getAuthClient(credentials);
     const tokenResponse = await client.getAccessToken();
     const token = tokenResponse.token;
@@ -65,8 +68,9 @@ export class GcpProvider implements ICloudProvider {
 
   async verifyCredentials(credentials: CloudProviderCredentials): Promise<boolean> {
     try {
-      const sa = this.parseServiceAccount(credentials);
-      const projectId = credentials.projectId ?? sa.project_id;
+      // OAuth path: use provided access token
+      const projectId = credentials.projectId ?? (credentials.serviceAccountKey ? this.parseServiceAccount(credentials).project_id : undefined);
+      if (!projectId) return false;
       const token = await this.getAccessToken(credentials);
 
       const response = await axios.get(
@@ -84,6 +88,7 @@ export class GcpProvider implements ICloudProvider {
   }
 
   async getAccountId(credentials: CloudProviderCredentials): Promise<string> {
+    if (credentials.accessToken) return credentials.projectId ?? 'unknown';
     const sa = this.parseServiceAccount(credentials);
     return credentials.projectId ?? sa.project_id;
   }
@@ -93,8 +98,9 @@ export class GcpProvider implements ICloudProvider {
     startDate: Date,
     endDate: Date,
   ): Promise<CostDataPoint[]> {
-    const sa = this.parseServiceAccount(credentials);
-    const projectId = credentials.projectId ?? sa.project_id;
+    const projectId = credentials.projectId ??
+      (credentials.serviceAccountKey ? this.parseServiceAccount(credentials).project_id : undefined);
+    if (!projectId) throw new Error('GCP projectId is required for cost data');
     const results: CostDataPoint[] = [];
 
     let token: string;

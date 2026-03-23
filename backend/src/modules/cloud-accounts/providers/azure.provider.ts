@@ -13,6 +13,14 @@ export class AzureProvider implements ICloudProvider {
   private readonly logger = new Logger(AzureProvider.name);
 
   private getClient(credentials: CloudProviderCredentials): CostManagementClient {
+    // OAuth path: use bearer token directly
+    if (credentials.accessToken) {
+      const token = credentials.accessToken;
+      const tokenCredential = {
+        getToken: async () => ({ token, expiresOnTimestamp: Date.now() + 3600_000 }),
+      };
+      return new CostManagementClient(tokenCredential as never);
+    }
     const azureCredential = new ClientSecretCredential(
       credentials.tenantId!,
       credentials.clientId!,

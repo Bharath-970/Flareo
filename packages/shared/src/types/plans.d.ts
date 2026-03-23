@@ -5,6 +5,7 @@ export interface PlanConfig {
     priceInr: number;
     cloudAccountLimit: number;
     seatLimit: number;
+    trialDays?: number;
     features: string[];
 }
 export declare const PLAN_CONFIGS: Record<PlanTier, PlanConfig>;

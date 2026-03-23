@@ -4,7 +4,7 @@ import {
   GetCostAndUsageCommand,
   Granularity,
 } from '@aws-sdk/client-cost-explorer';
-import { STSClient, GetCallerIdentityCommand } from '@aws-sdk/client-sts';
+import { STSClient, GetCallerIdentityCommand, AssumeRoleCommand } from '@aws-sdk/client-sts';
 import { format } from 'date-fns';
 import {
   ICloudProvider,
@@ -41,7 +41,66 @@ export class AwsProvider implements ICloudProvider {
     });
   }
 
+  /**
+   * Verify IAM Role by attempting AssumeRole with the provided externalId.
+   * Returns the assumed role credentials on success.
+   */
+  async verifyRole(
+    roleArn: string,
+    externalId: string,
+  ): Promise<boolean> {
+    try {
+      const sts = new STSClient({ region: 'us-east-1', requestHandler: { requestTimeout: 15000 } });
+      const result = await sts.send(
+        new AssumeRoleCommand({
+          RoleArn: roleArn,
+          RoleSessionName: 'FlareoVerify',
+          ExternalId: externalId,
+          DurationSeconds: 900, // minimum
+        }),
+      );
+      return !!result.Credentials;
+    } catch (err) {
+      this.logger.warn(`IAM Role verification failed: ${(err as Error).message}`);
+      return false;
+    }
+  }
+
+  /**
+   * Get temporary credentials by assuming the IAM Role.
+   * Used by getCostData / verifyCredentials when connectionType === 'role'.
+   */
+  async getCredentialsFromRole(
+    roleArn: string,
+    externalId: string,
+  ): Promise<CloudProviderCredentials> {
+    const sts = new STSClient({ region: 'us-east-1', requestHandler: { requestTimeout: 15000 } });
+    const result = await sts.send(
+      new AssumeRoleCommand({
+        RoleArn: roleArn,
+        RoleSessionName: 'FlareoSync',
+        ExternalId: externalId,
+        DurationSeconds: 3600,
+      }),
+    );
+    const c = result.Credentials;
+    if (!c?.AccessKeyId || !c.SecretAccessKey) {
+      throw new Error('AssumeRole succeeded but returned no credentials');
+    }
+    return {
+      accessKeyId: c.AccessKeyId,
+      secretAccessKey: c.SecretAccessKey,
+      sessionToken: c.SessionToken,
+      region: 'us-east-1',
+    };
+  }
+
   async verifyCredentials(credentials: CloudProviderCredentials): Promise<boolean> {
+    // IAM Role path
+    if (credentials.roleArn) {
+      return this.verifyRole(credentials.roleArn, credentials.externalId ?? '');
+    }
+
     if (!credentials.accessKeyId || !credentials.secretAccessKey) {
       this.logger.warn('AWS credential verification failed: missing accessKeyId or secretAccessKey');
       return false;
@@ -60,7 +119,15 @@ export class AwsProvider implements ICloudProvider {
   }
 
   async getAccountId(credentials: CloudProviderCredentials): Promise<string> {
-    const sts = this.getStsClient(credentials);
+    // IAM Role path: assume role first, then get caller identity
+    let resolvedCreds = credentials;
+    if (credentials.roleArn) {
+      resolvedCreds = await this.getCredentialsFromRole(
+        credentials.roleArn,
+        credentials.externalId ?? '',
+      );
+    }
+    const sts = this.getStsClient(resolvedCreds);
     const identity = await sts.send(new GetCallerIdentityCommand({}));
     return identity.Account ?? 'unknown';
   }
@@ -70,7 +137,15 @@ export class AwsProvider implements ICloudProvider {
     startDate: Date,
     endDate: Date,
   ): Promise<CostDataPoint[]> {
-    const client = this.getCostExplorerClient(credentials);
+    // IAM Role path: exchange role for temporary credentials
+    let resolvedCreds = credentials;
+    if (credentials.roleArn) {
+      resolvedCreds = await this.getCredentialsFromRole(
+        credentials.roleArn,
+        credentials.externalId ?? '',
+      );
+    }
+    const client = this.getCostExplorerClient(resolvedCreds);
     const results: CostDataPoint[] = [];
 
     let nextPageToken: string | undefined;
