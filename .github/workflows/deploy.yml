@@ -162,8 +162,13 @@ jobs:
             cp ../packages/shared/package.json node_modules/@flareo/shared/package.json
           )
 
-          # Package for transfer (runs from repo root)
-          tar -czf deploy-pkg.tar.gz deploy-pkg
+          # Package for transfer — exclude type-only files not needed at runtime
+          tar -czf deploy-pkg.tar.gz deploy-pkg \
+            --exclude='deploy-pkg/node_modules/**/*.d.ts' \
+            --exclude='deploy-pkg/node_modules/**/dist-types' \
+            --exclude='deploy-pkg/node_modules/**/*.d.ts.map' \
+            --exclude='deploy-pkg/node_modules/**/test' \
+            --exclude='deploy-pkg/node_modules/**/__tests__'
 
       - name: Set up SSH agent
         uses: webfactory/ssh-agent@v0.9.0
