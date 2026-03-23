@@ -6,6 +6,7 @@ export interface PlanConfig {
   priceInr: number;       // Monthly price in INR (paise for Razorpay: multiply by 100)
   cloudAccountLimit: number;
   seatLimit: number;
+  trialDays?: number;     // Free trial period in days (Starter only)
   features: string[];
 }
 
@@ -13,9 +14,10 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
   [PlanTier.STARTER]: {
     tier: PlanTier.STARTER,
     name: 'Starter',
-    priceInr: 8299,
+    priceInr: 2099,
     cloudAccountLimit: 3,
     seatLimit: 5,
+    trialDays: 30,
     features: [
       'Up to 3 cloud accounts',
       'Up to 5 team members',
@@ -28,7 +30,7 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
   [PlanTier.PROFESSIONAL]: {
     tier: PlanTier.PROFESSIONAL,
     name: 'Professional',
-    priceInr: 24999,
+    priceInr: 5999,
     cloudAccountLimit: 10,
     seatLimit: 20,
     features: [
@@ -46,7 +48,7 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
   [PlanTier.ENTERPRISE]: {
     tier: PlanTier.ENTERPRISE,
     name: 'Enterprise',
-    priceInr: 83299,
+    priceInr: 12999,
     cloudAccountLimit: -1, // unlimited
     seatLimit: -1,         // unlimited
     features: [

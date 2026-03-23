@@ -56,16 +56,19 @@ export class BillingService {
     }
 
     // Create Razorpay subscription
+    const trialDays = planConfig.trialDays ?? 0;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rzpSubscription = await (this.razorpay.subscriptions.create as any)({
       plan_id: planId,
       customer_id: razorpayCustomerId,
       quantity: 1,
       total_count: 12, // 12 billing cycles (1 year)
+      ...(trialDays > 0 ? { start_at: Math.floor((Date.now() + trialDays * 86400 * 1000) / 1000) } : {}),
       notes: { organizationId, tier },
     }) as { id: string };
 
     // Upsert subscription record
+    const trialEndsAt = trialDays > 0 ? new Date(Date.now() + trialDays * 86400 * 1000) : undefined;
     subscription = await this.prisma.subscription.upsert({
       where: { organizationId },
       update: {
@@ -76,6 +79,7 @@ export class BillingService {
         status: SubscriptionStatus.TRIALING,
         cloudAccountLimit: planConfig.cloudAccountLimit,
         seats: planConfig.seatLimit === -1 ? 9999 : planConfig.seatLimit,
+        ...(trialEndsAt ? { trialEndsAt } : {}),
       },
       create: {
         organizationId,
@@ -85,6 +89,7 @@ export class BillingService {
         tier,
         cloudAccountLimit: planConfig.cloudAccountLimit,
         seats: planConfig.seatLimit === -1 ? 9999 : planConfig.seatLimit,
+        ...(trialEndsAt ? { trialEndsAt } : {}),
       },
     });
 

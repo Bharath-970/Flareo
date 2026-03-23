@@ -123,6 +123,11 @@ export default function PricingPage() {
                       Most popular
                     </span>
                   )}
+                  {tier === PlanTier.STARTER && (
+                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-green-600 text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider whitespace-nowrap">
+                      1 month free
+                    </span>
+                  )}
 
                   <div className="mb-6">
                     <h3 className={`text-sm font-semibold uppercase tracking-widest mb-3 ${isPro ? 'text-blue-200' : 'text-stone-400'}`}>
@@ -263,7 +268,7 @@ export default function PricingPage() {
               </Link>
             </div>
             <p className="mt-5 text-stone-500 text-xs">
-              {formatPrice(professional.priceInr)}/mo after trial · Cancel anytime
+              Starter: 1 month free, then {formatPrice(PLAN_CONFIGS[PlanTier.STARTER].priceInr)}/mo · Cancel anytime
             </p>
           </div>
         </FadeUp>
