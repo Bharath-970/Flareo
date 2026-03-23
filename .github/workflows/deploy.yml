@@ -145,20 +145,24 @@ jobs:
           "
 
           # Install all production deps with npm (flat, no symlinks)
-          cd deploy-pkg && npm install --production --legacy-peer-deps
+          (
+            cd deploy-pkg
 
-          # Install matching prisma CLI and generate client with correct binary for this platform
-          PRISMA_VERSION=$(node -e "console.log(require('./node_modules/@prisma/client/package.json').version)")
-          echo "Generating Prisma client v${PRISMA_VERSION}"
-          npm install --no-save "prisma@${PRISMA_VERSION}" --legacy-peer-deps
-          npx prisma generate --schema=./prisma/schema.prisma
+            npm install --production --legacy-peer-deps
 
-          # Add @flareo/shared AFTER npm install so it doesn't get pruned
-          mkdir -p node_modules/@flareo/shared
-          cp -r ../packages/shared/src node_modules/@flareo/shared/src
-          cp ../packages/shared/package.json node_modules/@flareo/shared/package.json
+            # Install matching prisma CLI and generate client with correct binary for this platform
+            PRISMA_VERSION=$(node -e "console.log(require('./node_modules/@prisma/client/package.json').version)")
+            echo "Generating Prisma client v${PRISMA_VERSION}"
+            npm install --no-save "prisma@${PRISMA_VERSION}" --legacy-peer-deps
+            npx prisma generate --schema=./prisma/schema.prisma
 
-          # Package for transfer
+            # Add @flareo/shared AFTER npm install so it doesn't get pruned
+            mkdir -p node_modules/@flareo/shared
+            cp -r ../packages/shared/src node_modules/@flareo/shared/src
+            cp ../packages/shared/package.json node_modules/@flareo/shared/package.json
+          )
+
+          # Package for transfer (runs from repo root)
           tar -czf deploy-pkg.tar.gz deploy-pkg
 
       - name: Set up SSH key
