@@ -100,7 +100,7 @@ jobs:
       - name: Build frontend
         run: cd frontend && npx next build
 
-  # ─── Deploy Backend (Azure App Service) ──────────────────────────────────────
+  # ─── Deploy Backend (EC2 via SSH) ────────────────────────────────────────────
   deploy-backend:
     name: Deploy Backend
     runs-on: ubuntu-latest
@@ -158,16 +158,34 @@ jobs:
           cp -r ../packages/shared/src node_modules/@flareo/shared/src
           cp ../packages/shared/package.json node_modules/@flareo/shared/package.json
 
-      - name: Login to Azure
-        uses: azure/login@v1
-        with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          # Package for transfer
+          tar -czf deploy-pkg.tar.gz deploy-pkg
 
-      - name: Deploy to Azure App Service
-        uses: azure/webapps-deploy@v3
-        with:
-          app-name: 'flareo-api'
-          package: ./deploy-pkg
+      - name: Set up SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.EC2_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Upload package to EC2
+        run: |
+          scp -i ~/.ssh/deploy_key deploy-pkg.tar.gz \
+            ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}:/tmp/deploy-pkg.tar.gz
+
+      - name: Deploy on EC2
+        run: |
+          ssh -i ~/.ssh/deploy_key ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
+            set -e
+            cd /tmp
+            tar -xzf deploy-pkg.tar.gz
+            sudo rm -rf /app/flareo-api
+            sudo mv deploy-pkg /app/flareo-api
+            cd /app/flareo-api
+            npx prisma migrate deploy --schema=./prisma/schema.prisma
+            pm2 restart flareo-api || pm2 start dist/main.js --name flareo-api
+            rm -f /tmp/deploy-pkg.tar.gz
+          EOF
 
   # ─── Deploy Frontend (Vercel) ─────────────────────────────────────────────────
   deploy-frontend:
