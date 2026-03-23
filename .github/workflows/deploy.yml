@@ -197,7 +197,6 @@ jobs:
               cp /app/.env /app/flareo-api/.env
             fi
             cd /app/flareo-api
-            npx prisma migrate deploy --schema=./prisma/schema.prisma
             pm2 restart flareo-api || pm2 start dist/main.js --name flareo-api
             rm -f /tmp/deploy-pkg.tar.gz
           EOF
