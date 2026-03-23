@@ -84,16 +84,12 @@ function Navbar() {
 
         {/* Center — nav links (always true-centered) */}
         <div className="hidden md:flex items-center justify-center gap-5">
-          {[['How It Works', '#how-it-works'], ['Use Cases', '#use-cases'], ['Results', '#results']].map(([label, href]) => (
+          {[['How It Works', '#how-it-works'], ['Use Cases', '#use-cases'], ['Results', '#results'], ['Pricing', '#pricing']].map(([label, href]) => (
             <a key={label} href={href}
               className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors whitespace-nowrap">
               {label}
             </a>
           ))}
-          <Link href="/pricing"
-            className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors whitespace-nowrap">
-            Pricing
-          </Link>
         </div>
 
         {/* Right — theme toggle + auth buttons */}
@@ -123,7 +119,7 @@ function Navbar() {
             transition={{ duration: 0.2 }}
             className="md:hidden bg-white dark:bg-gray-900 border-t border-stone-100 dark:border-gray-800 px-6 pb-5 space-y-1"
           >
-            {[['How It Works', '#how-it-works'], ['Use Cases', '#use-cases'], ['Results', '#results'], ['Pricing', '/pricing']].map(([label, href]) => (
+            {[['How It Works', '#how-it-works'], ['Use Cases', '#use-cases'], ['Results', '#results'], ['Pricing', '#pricing']].map(([label, href]) => (
               href.startsWith('#')
                 ? <a key={label} href={href} onClick={() => setMenuOpen(false)}
                     className="block py-2.5 text-sm font-medium text-stone-700 dark:text-gray-300">{label}</a>
@@ -1180,8 +1176,8 @@ function Stats() {
 const plans = [
   {
     name: 'Starter',
-    price: '₹8,299',
-    usd: '~$99/mo',
+    price: '₹2,099',
+    usd: '~$25/mo',
     description: 'Perfect for small teams getting started with cost visibility.',
     features: ['3 cloud accounts', '5 team seats', 'Anomaly detection', 'Budget alerts & guardrails', 'Basic AI recommendations', 'Cost allocation & chargeback', 'CSV exports', '30-day history'],
     cta: 'Start free trial',
@@ -1189,8 +1185,8 @@ const plans = [
   },
   {
     name: 'Professional',
-    price: '₹24,999',
-    usd: '~$299/mo',
+    price: '₹5,999',
+    usd: '~$72/mo',
     description: 'For growing teams that need automation and deeper analytics.',
     features: ['10 cloud accounts', '20 seats', 'Everything in Starter', 'Full AI recommendations', 'AI forecasting', 'CSV · XLSX · PDF reports', 'Autonomous cost actions', 'Slack & email alerts', '12-month history'],
     cta: 'Start free trial',
@@ -1198,8 +1194,8 @@ const plans = [
   },
   {
     name: 'Enterprise',
-    price: '₹83,299',
-    usd: '~$999/mo',
+    price: '₹12,999',
+    usd: '~$156/mo',
     description: 'For large orgs with complex multi-cloud environments.',
     features: ['Unlimited accounts', 'Unlimited seats', 'Everything in Pro', 'Full audit log', 'Custom integrations', 'SSO & SAML', 'Dedicated CSM'],
     cta: 'Contact sales',
@@ -1272,11 +1268,6 @@ function Pricing() {
             </FadeUp>
           ))}
         </div>
-        <FadeUp className="text-center mt-10">
-          <Link href="/pricing" className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-blue-700 transition-colors">
-            See full feature comparison <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </FadeUp>
       </div>
     </section>
   );
