@@ -1027,11 +1027,11 @@ function Features() {
 
 /* ─── How It Works ───────────────────────────────────────────────────── */
 const HOW_STEPS = [
-  { num: '01', title: 'Connect your cloud account', desc: '2 minutes. Read-only IAM role. We never touch your infra without approval.', color: 'text-blue-200', icon: Cloud, iconCls: 'bg-blue-50 text-blue-600' },
-  { num: '02', title: 'Flareo scans for waste',      desc: 'Our engine analyzes idle resources, reserved instance gaps, and rightsizing across every account.', color: 'text-violet-200', icon: TrendingDown, iconCls: 'bg-violet-50 text-violet-600' },
-  { num: '03', title: 'See exactly what\'s wrong',   desc: 'Every recommendation includes evidence — resource ID, last activity, daily waste, and a confidence score.', color: 'text-amber-200', icon: BarChart3, iconCls: 'bg-amber-50 text-amber-600' },
-  { num: '04', title: 'Approve once. Done.',         desc: 'Click approve and Flareo executes. Or set Autopilot — it handles routine cleanup automatically.', color: 'text-green-200', icon: ShieldCheck, iconCls: 'bg-green-50 text-green-600' },
-  { num: '05', title: 'Watch savings compound',      desc: 'Every dollar recovered is tracked on your dashboard. Every action is logged, reversible, and audited.', color: 'text-rose-200', icon: FileText, iconCls: 'bg-rose-50 text-rose-600' },
+  { num: '01', title: 'Connect your cloud account', desc: '2 minutes. Read-only IAM role. We never touch your infra without approval.', color: 'text-blue-200', icon: Cloud, iconCls: 'bg-blue-50 text-blue-600', hoverBorder: 'hover:border-blue-300 dark:hover:border-blue-600', shadow: '0 16px 40px rgba(96,165,250,0.22)' },
+  { num: '02', title: 'Flareo scans for waste',      desc: 'Our engine analyzes idle resources, reserved instance gaps, and rightsizing across every account.', color: 'text-violet-200', icon: TrendingDown, iconCls: 'bg-violet-50 text-violet-600', hoverBorder: 'hover:border-violet-300 dark:hover:border-violet-600', shadow: '0 16px 40px rgba(167,139,250,0.22)' },
+  { num: '03', title: 'See exactly what\'s wrong',   desc: 'Every recommendation includes evidence — resource ID, last activity, daily waste, and a confidence score.', color: 'text-amber-200', icon: BarChart3, iconCls: 'bg-amber-50 text-amber-600', hoverBorder: 'hover:border-amber-300 dark:hover:border-amber-600', shadow: '0 16px 40px rgba(251,191,36,0.22)' },
+  { num: '04', title: 'Approve once. Done.',         desc: 'Click approve and Flareo executes. Or set Autopilot — it handles routine cleanup automatically.', color: 'text-green-200', icon: ShieldCheck, iconCls: 'bg-green-50 text-green-600', hoverBorder: 'hover:border-green-300 dark:hover:border-green-600', shadow: '0 16px 40px rgba(52,211,153,0.22)' },
+  { num: '05', title: 'Watch savings compound',      desc: 'Every dollar recovered is tracked on your dashboard. Every action is logged, reversible, and audited.', color: 'text-rose-200', icon: FileText, iconCls: 'bg-rose-50 text-rose-600', hoverBorder: 'hover:border-rose-300 dark:hover:border-rose-600', shadow: '0 16px 40px rgba(251,113,133,0.22)' },
 ];
 
 function HowItWorks() {
@@ -1050,15 +1050,19 @@ function HowItWorks() {
           {HOW_STEPS.map((s, i) => {
             const Icon = s.icon;
             return (
-              <FadeUp key={s.num} delay={i * 0.07}>
-                <div className="bg-[#FAFAF7] dark:bg-gray-800 rounded-2xl p-6 border border-stone-100 dark:border-gray-700 h-full flex flex-col gap-3">
+              <FadeUp key={s.num} delay={i * 0.07} className="h-full">
+                <motion.div
+                  className={`bg-[#FAFAF7] dark:bg-gray-800 rounded-2xl p-6 border border-stone-100 dark:border-gray-700 ${s.hoverBorder} h-full flex flex-col gap-3 transition-colors duration-200 cursor-default`}
+                  whileHover={{ y: -8, boxShadow: s.shadow }}
+                  transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+                >
                   <span className={`text-5xl font-black leading-none select-none ${s.color}`}>{s.num}</span>
                   <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${s.iconCls}`}>
                     <Icon className="h-4 w-4" />
                   </div>
                   <p className="font-semibold text-stone-900 dark:text-gray-100 text-sm leading-snug">{s.title}</p>
                   <p className="text-stone-500 dark:text-gray-400 text-xs leading-relaxed">{s.desc}</p>
-                </div>
+                </motion.div>
               </FadeUp>
             );
           })}
