@@ -73,7 +73,12 @@ export class CloudActionsService {
       return;
     }
 
-    const isIrreversible = [CloudActionType.DELETE_EBS_VOLUME, CloudActionType.DELETE_GCS_DISK].includes(actionType);
+    const isIrreversible = [
+      CloudActionType.DELETE_EBS_VOLUME,
+      CloudActionType.DELETE_GCS_DISK,
+      CloudActionType.DELETE_S3_BUCKET,
+      CloudActionType.RELEASE_ELASTIC_IP,
+    ].includes(actionType);
     const estimatedMonthly = parseFloat(rec.estimatedMonthlySavings.toString());
     const dailyRate = estimatedMonthly / 30;
 
@@ -308,6 +313,80 @@ export class CloudActionsService {
     if (result.count > 0) this.logger.log(`Expired rollback window for ${result.count} actions`);
   }
 
+  async dispatchScheduledActions(): Promise<void> {
+    const due = await this.prisma.cloudAction.findMany({
+      where: {
+        status: CloudActionStatus.APPROVED,
+        scheduledExecuteAt: { lte: new Date() },
+      },
+      select: { id: true },
+    });
+    for (const action of due) {
+      await this.queue.add({ actionId: action.id }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } });
+      await this.prisma.cloudAction.update({
+        where: { id: action.id },
+        data: { status: CloudActionStatus.EXECUTING },
+      });
+      this.logger.log(`Dispatched scheduled action ${action.id}`);
+    }
+  }
+
+  async scheduleAction(id: string, organizationId: string, scheduledAt: Date, userId: string): Promise<void> {
+    const action = await this.findAndVerifyOwnership(id, organizationId);
+    if (action.status !== CloudActionStatus.PENDING && action.status !== CloudActionStatus.SNOOZED) {
+      throw new Error('Action is not in a pending state');
+    }
+    await this.prisma.cloudAction.update({
+      where: { id },
+      data: {
+        status: CloudActionStatus.APPROVED,
+        scheduledExecuteAt: scheduledAt,
+        approvedBy: userId,
+        approvedAt: new Date(),
+      },
+    });
+    this.logger.log(`Action ${id} scheduled for ${scheduledAt.toISOString()} by ${userId}`);
+  }
+
+  async runAutopilot(organizationId: string): Promise<number> {
+    const org = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { autoApproveMode: true, executedActionsCount: true },
+    });
+    if (!org || org.autoApproveMode === 'DISABLED') return 0;
+
+    // Trust plateau: autopilot only activates after 3 manually-confirmed actions
+    if ((org.executedActionsCount ?? 0) < 3) return 0;
+
+    const accounts = await this.prisma.cloudAccount.findMany({
+      where: { organizationId, isActive: true },
+      select: { id: true },
+    });
+
+    const candidates = await this.prisma.cloudAction.findMany({
+      where: {
+        cloudAccountId: { in: accounts.map((a) => a.id) },
+        status: CloudActionStatus.PENDING,
+        verdict: 'SAFE',
+        isIrreversible: false,
+      },
+      select: { id: true, cloudAccountId: true },
+    });
+
+    let count = 0;
+    for (const action of candidates) {
+      await this.prisma.cloudAction.update({
+        where: { id: action.id },
+        data: { status: CloudActionStatus.APPROVED, approvedBy: 'autopilot', approvedAt: new Date() },
+      });
+      await this.queue.add({ actionId: action.id }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } });
+      count++;
+    }
+
+    if (count > 0) this.logger.log(`Autopilot queued ${count} SAFE reversible actions for org ${organizationId}`);
+    return count;
+  }
+
   async findById(id: string) {
     const action = await this.prisma.cloudAction.findUnique({
       where: { id },
@@ -443,9 +522,14 @@ export class CloudActionsService {
     const title = rec.title.toLowerCase();
     const rt = (rec.resourceType ?? '').toLowerCase();
     if (title.includes('elastic ip') || rt.includes('elastic ip')) return CloudActionType.RELEASE_ELASTIC_IP;
-    if (title.includes('ebs') || rt.includes('volume')) return CloudActionType.DELETE_EBS_VOLUME;
-    if (title.includes('gcp') || title.includes('compute engine')) return CloudActionType.STOP_GCP_COMPUTE;
-    if (title.includes('ec2') || rt.includes('ec2')) return CloudActionType.STOP_EC2_INSTANCE;
+    if (title.includes('ebs') || rt.includes('ebs') || rt.includes('volume')) return CloudActionType.DELETE_EBS_VOLUME;
+    if (title.includes('s3') || rt.includes('s3') || rt.includes('bucket')) return CloudActionType.DELETE_S3_BUCKET;
+    if (title.includes('rds') || rt.includes('rds') || rt.includes('database')) return CloudActionType.DOWNSIZE_RDS_INSTANCE;
+    if (title.includes('gcs disk') || rt.includes('gcs disk') || rt.includes('persistent disk')) return CloudActionType.DELETE_GCS_DISK;
+    if (title.includes('gcp') || title.includes('compute engine') || rt.includes('gce')) return CloudActionType.STOP_GCP_COMPUTE;
+    if (title.includes('azure') || rt.includes('azure') || rt.includes('virtual machine')) return CloudActionType.STOP_AZURE_VM;
+    if (title.includes('droplet') || rt.includes('droplet')) return CloudActionType.STOP_DO_DROPLET;
+    if (title.includes('ec2') || rt.includes('ec2') || rt.includes('instance')) return CloudActionType.STOP_EC2_INSTANCE;
     return CloudActionType.STOP_EC2_INSTANCE;
   }
 }

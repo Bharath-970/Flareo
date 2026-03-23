@@ -1,9 +1,14 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { CloudActionsService } from './cloud-actions.service';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
 import { SnoozeActionDto } from './dto/snooze-action.dto';
 import { CloudActionStatus } from '@flareo/shared';
-import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+
+class ScheduleActionDto {
+  @IsDateString()
+  scheduledAt!: string;
+}
 
 class StatusQuery {
   @IsOptional()
@@ -64,6 +69,16 @@ export class CloudActionsController {
   async rollback(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
     await this.service.rollback(id, user.organizationId, user.sub);
     return { message: 'Rollback queued. Resource will be restored shortly.' };
+  }
+
+  @Patch(':id/schedule')
+  async schedule(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ScheduleActionDto,
+    @CurrentUser() user: JwtUser,
+  ) {
+    await this.service.scheduleAction(id, user.organizationId, new Date(dto.scheduledAt), user.sub);
+    return { message: `Action scheduled for ${dto.scheduledAt}` };
   }
 
   // ── Protected Resources ────────────────────────────────────────────────────

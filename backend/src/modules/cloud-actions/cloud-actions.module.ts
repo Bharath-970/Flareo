@@ -6,12 +6,16 @@ import { CloudActionsProcessor } from './cloud-actions.processor';
 import { CloudActionsScheduler } from './cloud-actions.scheduler';
 import { AwsActionsProvider } from './providers/aws-actions.provider';
 import { GcpActionsProvider } from './providers/gcp-actions.provider';
+import { AzureActionsProvider } from './providers/azure-actions.provider';
+import { DoActionsProvider } from './providers/do-actions.provider';
 import { CloudAccountsModule } from '../cloud-accounts/cloud-accounts.module';
+import { PrismaModule } from '../../prisma/prisma.module';
 
 @Module({
   imports: [
     BullModule.registerQueue({ name: CLOUD_ACTIONS_QUEUE }),
     CloudAccountsModule,
+    PrismaModule,
   ],
   controllers: [CloudActionsController],
   providers: [
@@ -20,6 +24,8 @@ import { CloudAccountsModule } from '../cloud-accounts/cloud-accounts.module';
     CloudActionsScheduler,
     AwsActionsProvider,
     GcpActionsProvider,
+    AzureActionsProvider,
+    DoActionsProvider,
   ],
   exports: [CloudActionsService],
 })

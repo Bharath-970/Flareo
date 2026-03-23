@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EC2Client, StopInstancesCommand, StartInstancesCommand, ReleaseAddressCommand, DeleteVolumeCommand } from '@aws-sdk/client-ec2';
+import { S3Client, DeleteBucketCommand, DeleteObjectsCommand, ListObjectVersionsCommand } from '@aws-sdk/client-s3';
+import { RDSClient, ModifyDBInstanceCommand } from '@aws-sdk/client-rds';
 
 export interface AwsCredentials {
   accessKeyId: string;
@@ -45,5 +47,50 @@ export class AwsActionsProvider {
     const client = this.getClient(credentials, region);
     await client.send(new StartInstancesCommand({ InstanceIds: [instanceId] }));
     this.logger.log(`EC2 instance ${instanceId} start initiated in ${region} (rollback)`);
+  }
+
+  async deleteS3Bucket(credentials: AwsCredentials, bucketName: string, region: string): Promise<void> {
+    const s3 = new S3Client({ region, credentials });
+    // Delete all object versions first (required before bucket deletion)
+    let keyMarker: string | undefined;
+    let versionIdMarker: string | undefined;
+    do {
+      const list = await s3.send(new ListObjectVersionsCommand({
+        Bucket: bucketName,
+        KeyMarker: keyMarker,
+        VersionIdMarker: versionIdMarker,
+      }));
+      const objects = [
+        ...(list.Versions ?? []).map((v) => ({ Key: v.Key!, VersionId: v.VersionId })),
+        ...(list.DeleteMarkers ?? []).map((d) => ({ Key: d.Key!, VersionId: d.VersionId })),
+      ];
+      if (objects.length > 0) {
+        await s3.send(new DeleteObjectsCommand({ Bucket: bucketName, Delete: { Objects: objects } }));
+      }
+      keyMarker = list.IsTruncated ? list.NextKeyMarker : undefined;
+      versionIdMarker = list.IsTruncated ? list.NextVersionIdMarker : undefined;
+    } while (keyMarker);
+    await s3.send(new DeleteBucketCommand({ Bucket: bucketName }));
+    this.logger.log(`S3 bucket ${bucketName} deleted in ${region}`);
+  }
+
+  async downsizeRdsInstance(credentials: AwsCredentials, dbInstanceId: string, region: string, targetClass: string): Promise<void> {
+    const rds = new RDSClient({ region, credentials });
+    await rds.send(new ModifyDBInstanceCommand({
+      DBInstanceIdentifier: dbInstanceId,
+      DBInstanceClass: targetClass,
+      ApplyImmediately: true,
+    }));
+    this.logger.log(`RDS instance ${dbInstanceId} downsize to ${targetClass} initiated in ${region}`);
+  }
+
+  async resizeRdsInstance(credentials: AwsCredentials, dbInstanceId: string, region: string, originalClass: string): Promise<void> {
+    const rds = new RDSClient({ region, credentials });
+    await rds.send(new ModifyDBInstanceCommand({
+      DBInstanceIdentifier: dbInstanceId,
+      DBInstanceClass: originalClass,
+      ApplyImmediately: true,
+    }));
+    this.logger.log(`RDS instance ${dbInstanceId} restored to ${originalClass} in ${region} (rollback)`);
   }
 }

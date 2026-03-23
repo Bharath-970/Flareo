@@ -92,6 +92,10 @@ var CloudActionType;
     CloudActionType["STOP_GCP_COMPUTE"] = "STOP_GCP_COMPUTE";
     CloudActionType["DELETE_EBS_VOLUME"] = "DELETE_EBS_VOLUME";
     CloudActionType["DELETE_GCS_DISK"] = "DELETE_GCS_DISK";
+    CloudActionType["STOP_AZURE_VM"] = "STOP_AZURE_VM";
+    CloudActionType["STOP_DO_DROPLET"] = "STOP_DO_DROPLET";
+    CloudActionType["DELETE_S3_BUCKET"] = "DELETE_S3_BUCKET";
+    CloudActionType["DOWNSIZE_RDS_INSTANCE"] = "DOWNSIZE_RDS_INSTANCE";
 })(CloudActionType || (exports.CloudActionType = CloudActionType = {}));
 var CloudActionStatus;
 (function (CloudActionStatus) {

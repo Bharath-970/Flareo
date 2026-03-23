@@ -68,11 +68,15 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.
 };
 
 const ACTION_LABEL: Record<string, string> = {
-  STOP_EC2_INSTANCE:  'Stop EC2 Instance',
-  RELEASE_ELASTIC_IP: 'Release Elastic IP',
-  STOP_GCP_COMPUTE:   'Stop GCP Compute',
-  DELETE_EBS_VOLUME:  'Delete EBS Volume',
-  DELETE_GCS_DISK:    'Delete GCS Disk',
+  STOP_EC2_INSTANCE:     'Stop EC2 Instance',
+  RELEASE_ELASTIC_IP:    'Release Elastic IP',
+  STOP_GCP_COMPUTE:      'Stop GCP Compute Instance',
+  DELETE_EBS_VOLUME:     'Delete EBS Volume',
+  DELETE_GCS_DISK:       'Delete GCS Persistent Disk',
+  STOP_AZURE_VM:         'Stop Azure Virtual Machine',
+  STOP_DO_DROPLET:       'Power Off DigitalOcean Droplet',
+  DELETE_S3_BUCKET:      'Delete S3 Bucket',
+  DOWNSIZE_RDS_INSTANCE: 'Downsize RDS Instance',
 };
 
 function sortBySeverity(actions: CloudAction[]) {

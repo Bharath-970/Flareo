@@ -31,7 +31,7 @@ const STEPS = [
   {
     number: '02',
     title: 'Flareo scans for waste',
-    description: 'Our engine analyzes spend patterns, idle resources, reserved instance gaps, and rightsizing opportunities across every account. Continuously, in the background.',
+    description: 'Our engine analyzes idle EC2 instances, Azure VMs, GCP Compute, Droplets, unused S3 buckets, orphaned EBS/GCS disks, over-provisioned RDS instances, and reserved instance gaps — across every account, continuously.',
     icon: Search,
     numberColor: 'text-violet-100',
     iconBg: 'bg-violet-50 border-violet-100',
