@@ -17,7 +17,7 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     priceInr: 2099,
     cloudAccountLimit: 3,
     seatLimit: 5,
-    trialDays: 30,
+    trialDays: 60,
     features: [
       'Up to 3 cloud accounts',
       'Up to 5 team members',
@@ -33,6 +33,7 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
     priceInr: 5999,
     cloudAccountLimit: 10,
     seatLimit: 20,
+    trialDays: 30,
     features: [
       'Up to 10 cloud accounts',
       'Up to 20 team members',

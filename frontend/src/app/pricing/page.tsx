@@ -118,14 +118,14 @@ export default function PricingPage() {
                       : 'bg-white border border-stone-200/80 shadow-sm'
                   }`}
                 >
-                  {isPro && (
-                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-stone-900 text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">
-                      Most popular
-                    </span>
-                  )}
                   {tier === PlanTier.STARTER && (
                     <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-green-600 text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider whitespace-nowrap">
-                      1 month free
+                      2 months free
+                    </span>
+                  )}
+                  {isPro && (
+                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-stone-900 text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider whitespace-nowrap">
+                      Most popular · 1 month free
                     </span>
                   )}
 
