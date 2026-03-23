@@ -35,10 +35,12 @@ export class CloudActionsProcessor {
     this.logger.log(`${isRollback ? 'Rolling back' : 'Executing'} action ${actionId}: ${action.type} on ${action.resourceId}`);
 
     try {
-      const credentials = await this.cloudAccountsService.getDecryptedCredentials(
+      const rawCreds = await this.cloudAccountsService.getDecryptedCredentials(
         action.cloudAccountId,
         action.cloudAccount.organizationId,
-      ) as Record<string, string>;
+      );
+      if (!rawCreds) throw new Error(`No credentials found for cloud account ${action.cloudAccountId}`);
+      const credentials = rawCreds as Record<string, string>;
 
       const region = action.region ?? 'us-east-1';
 

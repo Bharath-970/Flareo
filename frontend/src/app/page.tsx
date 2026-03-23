@@ -73,39 +73,38 @@ function Navbar() {
             : 'bg-transparent'
         }`}
       >
-      <div className="max-w-6xl mx-auto px-6 h-16 grid grid-cols-3 items-center">
-        {/* Left — logo */}
-        <Link href="/" className="flex items-center gap-2 justify-self-start">
+      <div className="relative px-8 h-16 flex items-center">
+        {/* Logo — left */}
+        <Link href="/" className="flex items-center gap-2 shrink-0">
           <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center">
             <Zap className="h-3.5 w-3.5 text-white" />
           </div>
           <span className="text-lg font-bold tracking-tight text-stone-900 dark:text-white">Flareo</span>
         </Link>
 
-        {/* Center — nav links (always true-centered) */}
-        <div className="hidden md:flex items-center justify-center gap-5">
-          {[['How It Works', '#how-it-works'], ['Use Cases', '#use-cases'], ['Results', '#results'], ['Pricing', '#pricing']].map(([label, href]) => (
-            <a key={label} href={href}
-              className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors whitespace-nowrap">
-              {label}
-            </a>
+        {/* Nav links — pinned to viewport center */}
+        <div className="hidden md:flex items-center gap-7 absolute left-1/2 -translate-x-1/2">
+          {[['How It Works', '#how-it-works'], ['Use Cases', '#use-cases'], ['What We Automate', '/capabilities'], ['Pricing', '#pricing']].map(([label, href]) => (
+            href.startsWith('#')
+              ? <a key={label} href={href} className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors whitespace-nowrap">{label}</a>
+              : <Link key={label} href={href} className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors whitespace-nowrap">{label}</Link>
           ))}
         </div>
 
-        {/* Right — theme toggle + auth buttons */}
-        <div className="hidden md:flex items-center gap-3 justify-self-end">
+        {/* Buttons — right */}
+        <div className="hidden md:flex items-center gap-3 ml-auto shrink-0">
           <ThemeToggle />
           <Link href="/login"
-            className="text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-full transition-all shadow-[0_0_16px_rgba(37,99,235,0.5)] hover:shadow-[0_0_24px_rgba(37,99,235,0.7)]">
+            className="text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-full transition-all whitespace-nowrap shadow-[0_0_16px_rgba(37,99,235,0.5)] hover:shadow-[0_0_24px_rgba(37,99,235,0.7)]">
             Sign in
           </Link>
           <Link href="/register"
-            className="text-sm font-semibold bg-stone-900 text-white px-5 py-2 rounded-full hover:bg-stone-700 transition-all shadow-[0_0_16px_rgba(0,0,0,0.35)] hover:shadow-[0_0_24px_rgba(0,0,0,0.5)]">
+            className="text-sm font-semibold bg-stone-900 text-white px-5 py-2 rounded-full hover:bg-stone-700 transition-all whitespace-nowrap shadow-[0_0_16px_rgba(0,0,0,0.35)] hover:shadow-[0_0_24px_rgba(0,0,0,0.5)]">
             Get started
           </Link>
         </div>
 
-        <button className="md:hidden p-2 -mr-2 text-stone-600 justify-self-end col-start-3" onClick={() => setMenuOpen(v => !v)}>
+        <button className="md:hidden ml-auto p-2 -mr-2 text-stone-600" onClick={() => setMenuOpen(v => !v)}>
           {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
       </div>
@@ -119,7 +118,7 @@ function Navbar() {
             transition={{ duration: 0.2 }}
             className="md:hidden bg-white dark:bg-gray-900 border-t border-stone-100 dark:border-gray-800 px-6 pb-5 space-y-1"
           >
-            {[['How It Works', '#how-it-works'], ['Use Cases', '#use-cases'], ['Results', '#results'], ['Pricing', '#pricing']].map(([label, href]) => (
+            {[['How It Works', '#how-it-works'], ['Use Cases', '#use-cases'], ['What We Automate', '/capabilities'], ['Pricing', '#pricing']].map(([label, href]) => (
               href.startsWith('#')
                 ? <a key={label} href={href} onClick={() => setMenuOpen(false)}
                     className="block py-2.5 text-sm font-medium text-stone-700 dark:text-gray-300">{label}</a>
@@ -444,7 +443,7 @@ function ShootingStars() {
     if (!canvas) return;
     const ctx = canvas.getContext('2d')!;
 
-    type Star = { x: number; y: number; len: number; speed: number; alpha: number; born: number; life: number };
+    type Star = { x: number; y: number; len: number; speed: number; alpha: number; born: number; life: number; angle: number };
     const stars: Star[] = [];
 
     function resize() {
@@ -457,13 +456,14 @@ function ShootingStars() {
     function spawn() {
       const W = canvas!.width, H = canvas!.height;
       stars.push({
-        x:     W * (0.35 + Math.random() * 0.6),
-        y:     H * (Math.random() * 0.5),
+        x:     W * Math.random(),
+        y:     H * Math.random(),
         len:   160 + Math.random() * 120,
         speed: 420 + Math.random() * 280,
         alpha: 0,
         born:  performance.now(),
         life:  700 + Math.random() * 500,
+        angle: 150 + Math.random() * 120,
       });
     }
 
@@ -477,7 +477,7 @@ function ShootingStars() {
 
       if (now >= nextSpawn) {
         spawn();
-        nextSpawn = now + 3000 + Math.random() * 5000;
+        nextSpawn = now + 1200 + Math.random() * 800;
       }
 
       for (let i = stars.length - 1; i >= 0; i--) {
@@ -492,10 +492,12 @@ function ShootingStars() {
                 : 1;
 
         const dist = s.speed * (age / 1000);
-        const dx = dist * Math.cos((210 * Math.PI) / 180); // 210° = lower-left
-        const dy = dist * Math.sin((210 * Math.PI) / 180);
-        const tailDx = s.len * Math.cos((30 * Math.PI) / 180);
-        const tailDy = s.len * Math.sin((30 * Math.PI) / 180);
+        const rad = (s.angle * Math.PI) / 180;
+        const dx = dist * Math.cos(rad);
+        const dy = dist * Math.sin(rad);
+        const tailRad = ((s.angle - 180) * Math.PI) / 180;
+        const tailDx = s.len * Math.cos(tailRad);
+        const tailDy = s.len * Math.sin(tailRad);
 
         const grd = ctx.createLinearGradient(
           s.x + dx + tailDx, s.y + dy + tailDy,
@@ -1163,14 +1165,14 @@ const stats = [
 
 function Stats() {
   return (
-    <section className="py-20 bg-stone-900">
+    <section className="py-20 bg-gray-950">
       <div className="max-w-5xl mx-auto px-6">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-10 divide-x divide-stone-800">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-10 divide-x divide-gray-800">
           {stats.map((stat, i) => (
             <FadeUp key={stat.label} delay={i * 0.08} className="text-center px-6 first:pl-0 last:pr-0">
               <div className="font-serif text-4xl md:text-5xl font-bold text-white mb-2 whitespace-nowrap">{stat.value}</div>
-              <div className="text-stone-300 text-sm font-medium mb-1">{stat.label}</div>
-              <div className="text-stone-500 text-xs">{stat.sub}</div>
+              <div className="text-gray-300 text-sm font-medium mb-1">{stat.label}</div>
+              <div className="text-gray-500 text-xs">{stat.sub}</div>
             </FadeUp>
           ))}
         </div>
@@ -1387,6 +1389,111 @@ function Footer() {
   );
 }
 
+/* ─── Capabilities Teaser ────────────────────────────────────────────── */
+const PROVIDERS = [
+  {
+    name: 'AWS', dot: 'bg-orange-400',
+    pillColor: 'bg-orange-50 border-orange-200 text-orange-700 dark:bg-orange-900/20 dark:border-orange-800 dark:text-orange-300',
+    pills: [
+      { label: 'Stop EC2', reversible: true, trigger: 'CPU < 1% for 14+ days', desc: 'Stops idle EC2 instances that haven\'t done meaningful work in two weeks. The instance is preserved — start it back in one click from the Actions page.' },
+      { label: 'Release Elastic IP', reversible: false, trigger: 'IP unattached to any resource', desc: 'Frees reserved Elastic IPs sitting idle at $0.005/hr each. Once released the IP returns to AWS\'s pool — this action cannot be undone.' },
+      { label: 'Delete EBS', reversible: false, trigger: 'Detached for 30+ days', desc: 'Removes EBS volumes that have been detached from all instances for over a month. A final snapshot is logged before deletion for audit purposes.' },
+      { label: 'Delete S3', reversible: false, trigger: '0 requests for 90 days', desc: 'Purges all object versions and delete markers, then deletes the bucket. Triggered only when the bucket has received zero API requests in 90 days.' },
+      { label: 'Downsize RDS', reversible: true, trigger: 'Avg connections < 5% of max', desc: 'Modifies the DB instance class (e.g. db.r5.2xlarge → db.r5.large) during a low-traffic window. Flareo stores the original class so it can be scaled back up instantly.' },
+    ],
+  },
+  {
+    name: 'GCP', dot: 'bg-blue-400',
+    pillColor: 'bg-blue-50 border-blue-200 text-blue-700 dark:bg-blue-900/20 dark:border-blue-800 dark:text-blue-300',
+    pills: [
+      { label: 'Stop Compute VM', reversible: true, trigger: 'CPU < 1% for 14+ days', desc: 'Stops a GCE instance that has been idle for two weeks. Compute stops billing for vCPUs and memory while the VM is stopped — disk charges still apply.' },
+      { label: 'Delete Persistent Disk', reversible: false, trigger: 'Unattached for 30+ days', desc: 'Deletes a GCS persistent disk that has been detached from all VMs for over 30 days. Action is irreversible; a snapshot reference is saved to the audit log.' },
+    ],
+  },
+  {
+    name: 'Azure', dot: 'bg-sky-400',
+    pillColor: 'bg-sky-50 border-sky-200 text-sky-700 dark:bg-sky-900/20 dark:border-sky-800 dark:text-sky-300',
+    pills: [
+      { label: 'Stop Virtual Machine', reversible: true, trigger: 'CPU < 1% for 14+ days', desc: 'Deallocates the Azure VM so compute billing stops entirely. Unlike a guest-OS shutdown, deallocation releases the underlying hardware — you pay only for the disk.' },
+    ],
+  },
+  {
+    name: 'DigitalOcean', dot: 'bg-teal-400',
+    pillColor: 'bg-teal-50 border-teal-200 text-teal-700 dark:bg-teal-900/20 dark:border-teal-800 dark:text-teal-300',
+    pills: [
+      { label: 'Power Off Droplet', reversible: true, trigger: 'CPU < 1% for 14+ days', desc: 'Powers off the Droplet via the DO API. Note: DigitalOcean still bills for powered-off Droplets (you\'re reserving the slot). Use this as a signal to evaluate deletion.' },
+    ],
+  },
+];
+
+function CapabilitiesTeaser() {
+  const [active, setActive] = React.useState<{ providerName: string; pill: string } | null>(null);
+
+  const activePill = React.useMemo(() => {
+    if (!active) return null;
+    const p = PROVIDERS.find(pr => pr.name === active.providerName);
+    return p?.pills.find(pi => pi.label === active.pill) ?? null;
+  }, [active]);
+
+  return (
+    <section className="py-20 bg-[#FAFAF7] dark:bg-gray-950 relative overflow-hidden">
+      <div
+        className="absolute inset-0 opacity-[0.45] dark:opacity-[0.15]"
+        style={{ backgroundImage: 'radial-gradient(circle, #b8b4aa 1px, transparent 1px)', backgroundSize: '32px 32px' }}
+      />
+      <div className="relative max-w-4xl mx-auto px-6">
+        <div className="text-center mb-12">
+          <p className="text-xs font-semibold uppercase tracking-widest text-stone-400 mb-3">What We Automate</p>
+          <h2 className="text-3xl sm:text-4xl font-bold text-stone-900 dark:text-white tracking-tight">9 automated actions. 4 cloud providers.</h2>
+          <p className="mt-3 text-stone-500 dark:text-stone-400 text-base">Flareo doesn&apos;t just surface waste — it eliminates it.</p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {PROVIDERS.map((p) => (
+            <div key={p.name} className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-gray-900 p-5 shadow-sm flex flex-col gap-3">
+              <div className="flex items-center gap-2">
+                <span className={`h-2.5 w-2.5 rounded-full ${p.dot}`} />
+                <span className="text-sm font-semibold text-stone-800 dark:text-stone-100">{p.name}</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {p.pills.map((pill) => (
+                  <button
+                    key={pill.label}
+                    onClick={() => setActive(a => a?.pill === pill.label && a.providerName === p.name ? null : { providerName: p.name, pill: pill.label })}
+                    className={`text-xs font-medium px-3 py-1 rounded-full border cursor-pointer transition-all hover:scale-105 active:scale-95 ${p.pillColor} ${active?.pill === pill.label && active.providerName === p.name ? 'ring-2 ring-offset-1 ring-current' : ''}`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Inline popover — expands inside the card when a pill from this provider is active */}
+              {active?.providerName === p.name && activePill && (
+                <div className="mt-1 rounded-xl bg-stone-50 dark:bg-gray-800 border border-stone-200 dark:border-stone-700 p-4 text-left space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-stone-700 dark:text-stone-200">{activePill.label}</span>
+                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${activePill.reversible ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:border-emerald-800' : 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-800'}`}>
+                      {activePill.reversible ? '✓ Reversible' : '⚠ Irreversible'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">{activePill.desc}</p>
+                  <p className="text-[10px] text-stone-400 dark:text-stone-500 font-medium">Triggers when: {activePill.trigger}</p>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-10 text-center">
+          <Link href="/capabilities" className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:underline underline-offset-4">
+            See the full breakdown <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ─── Page ───────────────────────────────────────────────────────────── */
 export default function LandingPage() {
   return (
@@ -1398,6 +1505,7 @@ export default function LandingPage() {
       <ScrollStory />
       <HowItWorks />
       <UseCases />
+      <CapabilitiesTeaser />
       <Results />
       <Stats />
       <Pricing />

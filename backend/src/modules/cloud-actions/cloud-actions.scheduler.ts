@@ -6,6 +6,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 @Injectable()
 export class CloudActionsScheduler {
   private readonly logger = new Logger(CloudActionsScheduler.name);
+  private dispatchRunning = false;
+  private autopilotRunning = false;
 
   constructor(
     private readonly service: CloudActionsService,
@@ -25,18 +27,30 @@ export class CloudActionsScheduler {
   // Dispatch approved actions whose scheduledExecuteAt has passed
   @Cron('* * * * *') // every minute
   async dispatchScheduled(): Promise<void> {
-    await this.service.dispatchScheduledActions();
+    if (this.dispatchRunning) return;
+    this.dispatchRunning = true;
+    try {
+      await this.service.dispatchScheduledActions();
+    } finally {
+      this.dispatchRunning = false;
+    }
   }
 
   // Autopilot: auto-approve and execute SAFE reversible actions
   @Cron('*/30 * * * *') // every 30 minutes
   async runAutopilot(): Promise<void> {
-    const orgs = await this.prisma.organization.findMany({
-      where: { autoApproveMode: { not: 'DISABLED' } },
-      select: { id: true },
-    });
-    for (const org of orgs) {
-      await this.service.runAutopilot(org.id);
+    if (this.autopilotRunning) return;
+    this.autopilotRunning = true;
+    try {
+      const orgs = await this.prisma.organization.findMany({
+        where: { autoApproveMode: { not: 'DISABLED' } },
+        select: { id: true },
+      });
+      for (const org of orgs) {
+        await this.service.runAutopilot(org.id);
+      }
+    } finally {
+      this.autopilotRunning = false;
     }
   }
 }

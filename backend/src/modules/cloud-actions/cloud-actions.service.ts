@@ -530,6 +530,6 @@ export class CloudActionsService {
     if (title.includes('azure') || rt.includes('azure') || rt.includes('virtual machine')) return CloudActionType.STOP_AZURE_VM;
     if (title.includes('droplet') || rt.includes('droplet')) return CloudActionType.STOP_DO_DROPLET;
     if (title.includes('ec2') || rt.includes('ec2') || rt.includes('instance')) return CloudActionType.STOP_EC2_INSTANCE;
-    return CloudActionType.STOP_EC2_INSTANCE;
+    return null;
   }
 }

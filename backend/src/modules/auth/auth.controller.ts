@@ -145,6 +145,32 @@ export class AuthController {
 
   // ── Org Invite ────────────────────────────────────────────────────────
 
+  // ── Google OAuth ──────────────────────────────────────────────────────
+
+  @Public()
+  @Get('google')
+  googleAuth(@Res() res: Response) {
+    const url = this.authService.getGoogleAuthUrl();
+    res.redirect(url);
+  }
+
+  @Public()
+  @Get('google/callback')
+  async googleCallback(@Req() req: Request, @Res() res: Response) {
+    const code = (req.query as Record<string, string>)['code'];
+    const frontendUrl = process.env['FRONTEND_URL'] ?? 'http://localhost:3001';
+    if (!code) return res.redirect(`${frontendUrl}/login?error=google_failed`);
+    try {
+      const ipAddress = (req.ip ?? req.socket.remoteAddress) as string;
+      const result = await this.authService.handleGoogleCallback(code, ipAddress);
+      setAuthCookies(res, result.accessToken, result.refreshToken);
+      res.redirect(`${frontendUrl}/dashboard`);
+    } catch (err) {
+      const msg = encodeURIComponent((err as Error).message ?? 'google_failed');
+      res.redirect(`${frontendUrl}/login?error=${msg}`);
+    }
+  }
+
   @Public()
   @Get('invite/:token')
   async getInviteInfo(@Param('token') token: string) {

@@ -19,6 +19,7 @@ import { hashSha256, generateSecureToken } from '../../common/utils/encryption.u
 import { Role } from '@flareo/shared';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
+import { OAuth2Client } from 'google-auth-library';
 
 const BCRYPT_ROUNDS = 12;
 const MAX_FAILED_LOGINS = 10;
@@ -316,6 +317,69 @@ export class AuthService {
     'dashboard', 'settings', 'billing', 'webhook', 'health', 'static',
     'www', 'mail', 'flareo', 'support', 'help', 'about', 'pricing',
   ]);
+
+  /** Google OAuth redirect URL */
+  getGoogleAuthUrl(): string {
+    const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
+    const redirectUri = `${this.configService.get<string>('apiBaseUrl')}/api/v1/auth/google/callback`;
+    const client = new OAuth2Client(clientId, undefined, redirectUri);
+    return client.generateAuthUrl({
+      access_type: 'offline',
+      scope: ['openid', 'email', 'profile'],
+      prompt: 'select_account',
+    });
+  }
+
+  /** Exchange Google auth code → find or create user → return tokens */
+  async handleGoogleCallback(code: string, ipAddress?: string): Promise<AuthTokens> {
+    const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
+    const clientSecret = this.configService.get<string>('GOOGLE_CLIENT_SECRET');
+    const redirectUri = `${this.configService.get<string>('apiBaseUrl')}/api/v1/auth/google/callback`;
+
+    const client = new OAuth2Client(clientId, clientSecret, redirectUri);
+    const { tokens } = await client.getToken(code);
+    const ticket = await client.verifyIdToken({ idToken: tokens.id_token!, audience: clientId! });
+    const payload = ticket.getPayload();
+    if (!payload?.email) throw new UnauthorizedException('Google did not return an email address');
+
+    const { email, given_name, family_name, sub: googleSub } = payload;
+
+    // Find existing user or create one
+    let user = await this.prisma.user.findUnique({
+      where: { email },
+      include: { memberships: { take: 1, orderBy: { joinedAt: 'asc' }, select: { organizationId: true, role: true } } },
+    });
+
+    if (!user) {
+      // Auto-register via Google
+      const slug = await this.generateUniqueSlug(given_name ? `${given_name}'s Org` : 'My Org');
+      const randomHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), BCRYPT_ROUNDS);
+
+      const result = await this.prisma.$transaction(async (tx) => {
+        const newUser = await tx.user.create({
+          data: {
+            email,
+            passwordHash: randomHash,
+            firstName: given_name ?? email.split('@')[0]!,
+            lastName: family_name ?? '',
+            isEmailVerified: true, // Google emails are verified
+            lastLoginIp: ipAddress,
+          },
+        });
+        const org = await tx.organization.create({ data: { name: given_name ? `${given_name}'s Workspace` : 'My Workspace', slug } });
+        await tx.organizationMember.create({ data: { userId: newUser.id, organizationId: org.id, role: Role.ADMIN } });
+        await tx.subscription.create({ data: { organizationId: org.id, trialEndsAt: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000), cloudAccountLimit: 3 } });
+        return { user: newUser, org };
+      });
+
+      this.logger.log(`New user via Google OAuth: ${email} (googleSub=${googleSub})`);
+      return this.generateTokens(result.user.id, email, result.org.id, Role.ADMIN, ipAddress);
+    }
+
+    if (!user.memberships[0]) throw new UnauthorizedException('No organization found for this user');
+    await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date(), lastLoginIp: ipAddress, isEmailVerified: true } });
+    return this.generateTokens(user.id, email, user.memberships[0].organizationId, user.memberships[0].role as Role, ipAddress);
+  }
 
   private async generateUniqueSlug(name: string): Promise<string> {
     const base = name
