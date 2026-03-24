@@ -1,8 +1,9 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { CloudActionsService } from './cloud-actions.service';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { SnoozeActionDto } from './dto/snooze-action.dto';
-import { CloudActionStatus } from '@flareo/shared';
+import { CloudActionStatus, Role } from '@flareo/shared';
 import { IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 
 class ScheduleActionDto {
@@ -44,18 +45,21 @@ export class CloudActionsController {
   }
 
   @Post(':id/approve')
+  @Roles(Role.ADMIN, Role.FINANCE)
   async approve(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
     await this.service.approve(id, user.organizationId, user.sub);
     return { message: 'Action approved and queued for execution' };
   }
 
   @Post(':id/ignore')
+  @Roles(Role.ADMIN, Role.FINANCE, Role.ENGINEER)
   async ignore(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
     await this.service.ignore(id, user.organizationId);
     return { message: 'Action ignored' };
   }
 
   @Post(':id/snooze')
+  @Roles(Role.ADMIN, Role.FINANCE, Role.ENGINEER)
   async snooze(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: SnoozeActionDto,
@@ -66,12 +70,14 @@ export class CloudActionsController {
   }
 
   @Post(':id/rollback')
+  @Roles(Role.ADMIN, Role.FINANCE)
   async rollback(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
     await this.service.rollback(id, user.organizationId, user.sub);
     return { message: 'Rollback queued. Resource will be restored shortly.' };
   }
 
   @Patch(':id/schedule')
+  @Roles(Role.ADMIN, Role.FINANCE)
   async schedule(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ScheduleActionDto,

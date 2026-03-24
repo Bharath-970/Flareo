@@ -250,6 +250,7 @@ export class BudgetsService {
       case BudgetPeriod.MONTHLY: return startOfMonth(now);
       case BudgetPeriod.QUARTERLY: return startOfQuarter(now);
       case BudgetPeriod.ANNUAL: return startOfYear(now);
+      default: return startOfMonth(now);
     }
   }
 }

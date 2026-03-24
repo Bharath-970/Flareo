@@ -75,6 +75,11 @@ function CloudAccountsContent() {
     mutationFn: (id: string) => api.delete(`/cloud-accounts/${id}`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['cloud-accounts'] });
+      setBanner({ type: 'success', message: 'Cloud account removed.' });
+    },
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? 'Failed to remove account.';
+      setBanner({ type: 'error', message: msg });
     },
   });
 

@@ -97,8 +97,10 @@ export class AuthService {
       `New user registered: id=${result.user.id} | org=${result.organization.slug}`,
     );
 
-    // Fire-and-forget: send OTP verification email
-    void this.sendOtpEmail(result.user.id, dto.email, dto.firstName);
+    // Fire-and-forget: send OTP verification email (non-blocking)
+    this.sendOtpEmail(result.user.id, dto.email, dto.firstName).catch((err: Error) => {
+      this.logger.error(`Failed to send OTP email to ${dto.email}: ${err.message}`);
+    });
 
     return this.generateTokens(
       result.user.id,

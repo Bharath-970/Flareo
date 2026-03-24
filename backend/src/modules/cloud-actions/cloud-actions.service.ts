@@ -395,7 +395,7 @@ export class CloudActionsService {
     for (const action of candidates) {
       await this.prisma.cloudAction.update({
         where: { id: action.id },
-        data: { status: CloudActionStatus.APPROVED, approvedBy: 'autopilot', approvedAt: new Date() },
+        data: { status: CloudActionStatus.APPROVED, approvedBy: null, approvedAt: new Date() },
       });
       await this.queue.add({ actionId: action.id }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } });
       count++;
