@@ -106,6 +106,8 @@ export class RecommendationsService {
       },
       _sum: { amount: true },
       _avg: { amount: true },
+      orderBy: { _avg: { amount: 'asc' } },
+      take: 1000,
     });
 
     let count = 0;

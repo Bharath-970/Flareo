@@ -10,12 +10,14 @@ import { AzureActionsProvider } from './providers/azure-actions.provider';
 import { DoActionsProvider } from './providers/do-actions.provider';
 import { CloudAccountsModule } from '../cloud-accounts/cloud-accounts.module';
 import { PrismaModule } from '../../prisma/prisma.module';
+import { RedisModule } from '../../redis/redis.module';
 
 @Module({
   imports: [
     BullModule.registerQueue({ name: CLOUD_ACTIONS_QUEUE }),
     CloudAccountsModule,
     PrismaModule,
+    RedisModule,
   ],
   controllers: [CloudActionsController],
   providers: [

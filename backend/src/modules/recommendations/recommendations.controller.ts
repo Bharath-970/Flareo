@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { RecommendationsService } from './recommendations.service';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
 import { IsEnum, IsOptional } from 'class-validator';
@@ -31,6 +32,7 @@ export class RecommendationsController {
   }
 
   @Patch(':id/status')
+  @Throttle({ default: { ttl: 60000, limit: 20 } })
   async updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateStatusDto,

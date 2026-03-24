@@ -31,25 +31,7 @@ export class BudgetsController {
     return this.budgetsService.findAll(user.organizationId);
   }
 
-  @Get(':id')
-  async findOne(
-    @Param('id', ParseUUIDPipe) id: string,
-    @CurrentUser() user: JwtUser,
-  ) {
-    return this.budgetsService.findOne(id, user.organizationId);
-  }
-
-  @Delete(':id')
-  @Roles(Role.ADMIN, Role.FINANCE)
-  @HttpCode(HttpStatus.NO_CONTENT)
-  async delete(
-    @Param('id', ParseUUIDPipe) id: string,
-    @CurrentUser() user: JwtUser,
-  ) {
-    await this.budgetsService.delete(id, user.organizationId);
-  }
-
-  // ── Alert endpoints ────────────────────────────────────────────────────
+  // ── Alert endpoints (must be before :id to avoid param collision) ─────────
 
   @Get('alerts/stats')
   async getAlertStats(@CurrentUser() user: JwtUser) {
@@ -78,5 +60,23 @@ export class BudgetsController {
     } catch {
       throw new HttpException('Alert not found', HttpStatus.NOT_FOUND);
     }
+  }
+
+  @Get(':id')
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtUser,
+  ) {
+    return this.budgetsService.findOne(id, user.organizationId);
+  }
+
+  @Delete(':id')
+  @Roles(Role.ADMIN, Role.FINANCE)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async delete(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtUser,
+  ) {
+    await this.budgetsService.delete(id, user.organizationId);
   }
 }

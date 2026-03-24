@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../prisma/prisma.service';
+import { RedisService } from '../../redis/redis.service';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { CloudActionStatus, CloudActionType, NotificationType } from '@flareo/shared';
@@ -35,6 +36,7 @@ export class CloudActionsService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
     @InjectQueue(CLOUD_ACTIONS_QUEUE) private readonly queue: Queue,
   ) {}
 
@@ -169,7 +171,7 @@ export class CloudActionsService {
     });
     const ids = accounts.map((a) => a.id);
 
-    const [pending, executed, savingsResult, criticalCount, scheduledCount] = await Promise.all([
+    const [pending, executed, savingsResult, criticalCount, criticalSavingsResult, scheduledCount] = await Promise.all([
       this.prisma.cloudAction.count({ where: { cloudAccountId: { in: ids }, status: CloudActionStatus.PENDING } }),
       this.prisma.cloudAction.count({ where: { cloudAccountId: { in: ids }, status: CloudActionStatus.EXECUTED } }),
       this.prisma.cloudAction.aggregate({
@@ -177,15 +179,14 @@ export class CloudActionsService {
         _sum: { estimatedSavings: true },
       }),
       this.prisma.cloudAction.count({ where: { cloudAccountId: { in: ids }, status: CloudActionStatus.PENDING, severity: 'CRITICAL' } }),
+      this.prisma.cloudAction.aggregate({
+        where: { cloudAccountId: { in: ids }, status: CloudActionStatus.PENDING, severity: 'CRITICAL' },
+        _sum: { estimatedSavings: true },
+      }),
       this.prisma.cloudAction.count({ where: { cloudAccountId: { in: ids }, scheduledExecuteAt: { not: null }, status: CloudActionStatus.APPROVED } }),
     ]);
 
-    // Sum of daily waste for CRITICAL pending actions
-    const criticalActions = await this.prisma.cloudAction.findMany({
-      where: { cloudAccountId: { in: ids }, status: CloudActionStatus.PENDING, severity: 'CRITICAL' },
-      select: { estimatedSavings: true },
-    });
-    const criticalDailyWaste = criticalActions.reduce((sum, a) => sum + parseFloat(a.estimatedSavings.toString()) / 30, 0);
+    const criticalDailyWaste = parseFloat((criticalSavingsResult._sum.estimatedSavings ?? new Decimal(0)).toString()) / 30;
 
     return {
       pending,
@@ -358,6 +359,22 @@ export class CloudActionsService {
     // Trust plateau: autopilot only activates after 3 manually-confirmed actions
     if ((org.executedActionsCount ?? 0) < 3) return 0;
 
+    // Redis-backed daily limit: max 10 autopilot actions per org per day
+    const today = new Date().toISOString().slice(0, 10);
+    const dailyKey = `autopilot:executed:${organizationId}:${today}`;
+    const DAILY_LIMIT = 10;
+    let executedToday = 0;
+    try {
+      executedToday = parseInt((await this.redis.get(dailyKey)) ?? '0', 10);
+    } catch {
+      this.logger.warn('Redis unavailable — skipping autopilot daily-limit check');
+    }
+    if (executedToday >= DAILY_LIMIT) {
+      this.logger.warn(`Autopilot daily limit (${DAILY_LIMIT}) reached for org ${organizationId}`);
+      return 0;
+    }
+    const remaining = DAILY_LIMIT - executedToday;
+
     const accounts = await this.prisma.cloudAccount.findMany({
       where: { organizationId, isActive: true },
       select: { id: true },
@@ -371,6 +388,7 @@ export class CloudActionsService {
         isIrreversible: false,
       },
       select: { id: true, cloudAccountId: true },
+      take: remaining,
     });
 
     let count = 0;
@@ -383,7 +401,16 @@ export class CloudActionsService {
       count++;
     }
 
-    if (count > 0) this.logger.log(`Autopilot queued ${count} SAFE reversible actions for org ${organizationId}`);
+    if (count > 0) {
+      // Increment daily counter with 25h TTL (slightly over a day to handle timezone drift)
+      try {
+        const newCount = await this.redis.incr(dailyKey);
+        if (newCount <= count) await this.redis.expire(dailyKey, 25 * 3600);
+      } catch {
+        this.logger.warn('Redis unavailable — autopilot daily count not persisted');
+      }
+      this.logger.log(`Autopilot queued ${count} SAFE reversible actions for org ${organizationId} (${executedToday + count}/${DAILY_LIMIT} today)`);
+    }
     return count;
   }
 

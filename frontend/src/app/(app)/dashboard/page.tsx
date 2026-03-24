@@ -145,7 +145,7 @@ export default function DashboardPage() {
   const currency = organization?.currency ?? 'INR';
   const isDark = theme === 'dark';
 
-  const { data: summary, isLoading: summaryLoading, dataUpdatedAt } = useQuery({
+  const { data: summary, isLoading: summaryLoading, isError: summaryError, dataUpdatedAt } = useQuery({
     queryKey: ['dashboard-summary'],
     queryFn: async () => {
       const res = await api.get<{ data: DashboardSummary }>('/analytics/dashboard');
@@ -199,6 +199,17 @@ export default function DashboardPage() {
 
   if (summaryLoading) {
     return <DashboardSkeleton />;
+  }
+
+  if (summaryError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-stone-50 dark:bg-gray-950">
+        <div className="text-center space-y-3">
+          <p className="text-stone-500 dark:text-gray-400 text-sm">Failed to load dashboard. Please try again.</p>
+          <button onClick={() => window.location.reload()} className="px-4 py-2 text-sm bg-stone-900 dark:bg-white text-white dark:text-stone-900 rounded-lg font-medium">Retry</button>
+        </div>
+      </div>
+    );
   }
 
   // State flags
