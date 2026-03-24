@@ -31,7 +31,7 @@ function setAuthCookies(res: Response, accessToken: string, refreshToken: string
   res.cookie('accessToken', accessToken, {
     httpOnly: true,
     secure: IS_PROD,
-    sameSite: IS_PROD ? 'strict' : 'lax',
+    sameSite: 'lax',
     domain: IS_PROD ? '.flareo.in' : undefined,
     maxAge: 3600 * 1000,           // 1 hour
     path: '/',
@@ -39,7 +39,7 @@ function setAuthCookies(res: Response, accessToken: string, refreshToken: string
   res.cookie('refreshToken', refreshToken, {
     httpOnly: true,
     secure: IS_PROD,
-    sameSite: IS_PROD ? 'strict' : 'lax',
+    sameSite: 'lax',
     domain: IS_PROD ? '.flareo.in' : undefined,
     maxAge: 7 * 24 * 3600 * 1000, // 7 days
     path: '/api/v1/auth/refresh',  // scoped to refresh endpoint only
