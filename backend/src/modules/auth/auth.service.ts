@@ -256,8 +256,7 @@ export class AuthService {
     const otp = String(Math.floor(100000 + Math.random() * 900000)); // 6-digit
     const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
     await this.redis.set(`email:verify:${userId}`, otpHash, 900); // 15 min TTL
-    // DEV: log OTP to console when SendGrid is not configured
-    this.logger.log(`[DEV] Verification OTP for ${email}: ${otp}`);
+    this.logger.debug(`[DEV] Verification OTP for ${email}: ${otp}`);
     await this.notifications.sendVerificationEmail(email, firstName, otp);
   }
 
@@ -395,7 +394,7 @@ export class AuthService {
     let slug = safeBase;
     let attempt = 0;
 
-    while (true) {
+    while (attempt < 100) {
       const existing = await this.prisma.organization.findUnique({
         where: { slug },
         select: { id: true },
@@ -404,6 +403,7 @@ export class AuthService {
       attempt++;
       slug = `${safeBase}-${attempt}`;
     }
+    if (attempt >= 100) throw new Error(`Could not generate unique slug for "${name}" after 100 attempts`);
 
     return slug;
   }

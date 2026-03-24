@@ -9,6 +9,7 @@ import {
   Post,
   Req,
   Res,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
@@ -99,10 +100,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const refreshToken = req.cookies['refreshToken'] as string | undefined;
-    if (!refreshToken) {
-      res.status(HttpStatus.UNAUTHORIZED).json({ message: 'No refresh token' });
-      return;
-    }
+    if (!refreshToken) throw new UnauthorizedException('No refresh token');
     const ipAddress = (req.ip ?? req.socket.remoteAddress) as string;
     const result = await this.authService.refresh(refreshToken, ipAddress);
     setAuthCookies(res, result.accessToken, result.refreshToken);
