@@ -68,8 +68,12 @@ export class BudgetsService {
       orderBy: { createdAt: 'desc' },
     });
 
-    // Calculate current spend for each budget
-    return Promise.all(budgets.map((b) => this.enrichWithCurrentSpend(b)));
+    // Calculate current spend sequentially to prevent parallel database pool exhaustion
+    const enriched: any[] = [];
+    for (const b of budgets) {
+      enriched.push(await this.enrichWithCurrentSpend(b));
+    }
+    return enriched;
   }
 
   async findOne(id: string, organizationId: string) {

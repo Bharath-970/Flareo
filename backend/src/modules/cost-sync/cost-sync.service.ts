@@ -153,44 +153,43 @@ export class CostSyncService {
     for (let i = 0; i < costData.length; i += chunkSize) {
       const chunk = costData.slice(i, i + chunkSize);
 
-      await Promise.all(
-        chunk.map((point) =>
-          this.prisma.costRecord.upsert({
-            where: {
-              cloudAccountId_date_service_region_resourceId_usageType: {
-                cloudAccountId,
-                date: point.date,
-                service: point.service,
-                region: point.region ?? '',
-                resourceId: point.resourceId ?? '',
-                usageType: point.usageType ?? '',
-              },
-            },
-            update: {
-              amount: new Decimal(point.amount),
-              currency: point.currency,
-              usageQuantity: point.usageQuantity
-                ? new Decimal(point.usageQuantity)
-                : undefined,
-              tags: point.tags ?? undefined,
-            },
-            create: {
+      // Process upserts sequentially to prevent connection pool exhaustion during massive ingestion
+      for (const point of chunk) {
+        await this.prisma.costRecord.upsert({
+          where: {
+            cloudAccountId_date_service_region_resourceId_usageType: {
               cloudAccountId,
               date: point.date,
               service: point.service,
               region: point.region ?? '',
               resourceId: point.resourceId ?? '',
               usageType: point.usageType ?? '',
-              amount: new Decimal(point.amount),
-              currency: point.currency,
-              usageQuantity: point.usageQuantity
-                ? new Decimal(point.usageQuantity)
-                : undefined,
-              tags: point.tags ?? undefined,
             },
-          }),
-        ),
-      );
+          },
+          update: {
+            amount: new Decimal(point.amount),
+            currency: point.currency,
+            usageQuantity: point.usageQuantity
+              ? new Decimal(point.usageQuantity)
+              : undefined,
+            tags: point.tags ?? undefined,
+          },
+          create: {
+            cloudAccountId,
+            date: point.date,
+            service: point.service,
+            region: point.region ?? '',
+            resourceId: point.resourceId ?? '',
+            usageType: point.usageType ?? '',
+            amount: new Decimal(point.amount),
+            currency: point.currency,
+            usageQuantity: point.usageQuantity
+              ? new Decimal(point.usageQuantity)
+              : undefined,
+            tags: point.tags ?? undefined,
+          },
+        });
+      }
 
       synced += chunk.length;
     }
@@ -203,9 +202,9 @@ export class CostSyncService {
     startDate: Date,
     endDate: Date,
   ): Promise<void> {
-    // Aggregate cost records by date
-    const summaries = await this.prisma.costRecord.groupBy({
-      by: ['date'],
+    // 1. Single massive groupBy targeting both date AND service to eliminate O(N) queries
+    const records = await this.prisma.costRecord.groupBy({
+      by: ['date', 'service'],
       where: {
         cloudAccountId,
         date: { gte: startDate, lte: endDate },
@@ -213,33 +212,38 @@ export class CostSyncService {
       _sum: { amount: true },
     });
 
-    for (const summary of summaries) {
-      // Get breakdown by service for this date
-      const breakdown = await this.prisma.costRecord.groupBy({
-        by: ['service'],
-        where: { cloudAccountId, date: summary.date },
-        _sum: { amount: true },
-      });
-
-      const breakdownMap: Record<string, number> = {};
-      for (const item of breakdown) {
-        breakdownMap[item.service] = parseFloat(
-          (item._sum.amount ?? new Decimal(0)).toString(),
-        );
+    // 2. Aggregate breakdown mapping in Node.js Memory (O(N) CPU instead of O(N) Net/DB)
+    const dailyMap = new Map<string, { totalAmount: Decimal, breakdown: Record<string, number> }>();
+    
+    for (const record of records) {
+      const dateStr = record.date.toISOString().split('T')[0];
+      if (!dailyMap.has(dateStr)) {
+        dailyMap.set(dateStr, { totalAmount: new Decimal(0), breakdown: {} });
       }
+      
+      const entry = dailyMap.get(dateStr);
+      if (entry) {
+        const amount = record._sum.amount ?? new Decimal(0);
+        entry.totalAmount = entry.totalAmount.add(amount);
+        entry.breakdown[record.service] = parseFloat(amount.toString());
+      }
+    }
 
+    // 3. Upsert summaries to database
+    for (const [dateStr, data] of dailyMap.entries()) {
+      const date = new Date(dateStr);
       await this.prisma.dailyCostSummary.upsert({
-        where: { cloudAccountId_date: { cloudAccountId, date: summary.date } },
+        where: { cloudAccountId_date: { cloudAccountId, date } },
         update: {
-          totalAmount: summary._sum.amount ?? new Decimal(0),
-          breakdown: breakdownMap,
+          totalAmount: data.totalAmount,
+          breakdown: data.breakdown,
           updatedAt: new Date(),
         },
         create: {
           cloudAccountId,
-          date: summary.date,
-          totalAmount: summary._sum.amount ?? new Decimal(0),
-          breakdown: breakdownMap,
+          date,
+          totalAmount: data.totalAmount,
+          breakdown: data.breakdown,
         },
       });
     }
