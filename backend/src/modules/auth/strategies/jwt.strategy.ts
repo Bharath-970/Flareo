@@ -30,10 +30,24 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
 
   async validate(payload: JwtPayload): Promise<JwtPayload> {
     // Verify user still exists and account is not locked
+    const member = await this.prisma.organizationMember.findUnique({
+      where: {
+        organizationId_userId: {
+          organizationId: payload.organizationId,
+          userId: payload.sub,
+        },
+      },
+    });
+
+    if (!member) {
+      throw new UnauthorizedException('User is not a member of this organization');
+    }
+
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: { id: true, email: true, lockedUntil: true },
     });
+
 
     if (!user) {
       throw new UnauthorizedException('User no longer exists');

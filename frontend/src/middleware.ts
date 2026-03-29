@@ -15,6 +15,7 @@ const PROTECTED_PREFIXES = [
 ];
 
 function isTokenExpired(token: string): boolean {
+  if (!token || token === 'null' || !token.includes('.')) return true;
   try {
     const payload = JSON.parse(atob(token.split('.')[1]!)) as { exp?: number };
     return typeof payload.exp === 'number' && payload.exp * 1000 < Date.now();

@@ -149,25 +149,35 @@ export class AuthController {
 
   @Public()
   @Get('google')
-  googleAuth(@Res() res: Response) {
-    const url = this.authService.getGoogleAuthUrl();
+  async googleAuth(@Res() res: Response) {
+    const { url } = await this.authService.getGoogleAuthUrl();
     res.redirect(url);
   }
 
   @Public()
   @Get('google/callback')
   async googleCallback(@Req() req: Request, @Res() res: Response) {
-    const code = (req.query as Record<string, string>)['code'];
+    const query = req.query as Record<string, string>;
+    const code = query['code'];
+    const state = query['state'];
     const frontendUrl = process.env['FRONTEND_URL'] ?? 'http://localhost:3001';
-    if (!code) return res.redirect(`${frontendUrl}/login?error=google_failed`);
+
+    if (!code || !state) return res.redirect(`${frontendUrl}/login?error=google_failed`);
+
+    // Verify CSRF state — must match what we stored in Redis
+    const stateKey = `oauth:state:${state}`;
+    const valid = await this.redis.exists(stateKey);
+    if (!valid) return res.redirect(`${frontendUrl}/login?error=invalid_state`);
+    await this.redis.del(stateKey);
+
     try {
       const ipAddress = (req.ip ?? req.socket.remoteAddress) as string;
       const result = await this.authService.handleGoogleCallback(code, ipAddress);
       setAuthCookies(res, result.accessToken, result.refreshToken);
       res.redirect(`${frontendUrl}/dashboard`);
-    } catch (err) {
-      const msg = encodeURIComponent((err as Error).message ?? 'google_failed');
-      res.redirect(`${frontendUrl}/login?error=${msg}`);
+    } catch {
+      // Never reflect internal error messages — use a generic code
+      res.redirect(`${frontendUrl}/login?error=google_failed`);
     }
   }
 
@@ -190,7 +200,13 @@ export class AuthController {
   async acceptInvite(@Param('token') token: string, @CurrentUser() user: JwtUser) {
     const raw = await this.redis.get(`org:invite:${token}`);
     if (!raw) throw new BadRequestException('Invite link is invalid or has expired');
-    const { organizationId, role } = JSON.parse(raw) as { organizationId: string; role: string };
+    const { organizationId, email, role } = JSON.parse(raw) as { organizationId: string; email: string; role: string };
+
+    // Verify the current user's email matches the invite target
+    const profile = await this.prisma.user.findUnique({ where: { id: user.sub }, select: { email: true } });
+    if (!profile || profile.email.toLowerCase() !== email.toLowerCase()) {
+      throw new BadRequestException('This invite was sent to a different email address');
+    }
 
     // Check if already member
     const existing = await this.prisma.organizationMember.findUnique({

@@ -202,7 +202,7 @@ export class BudgetsService {
     return { success: true };
   }
 
-  private async calculateCurrentSpend(budget: {
+  private async calculateCurrentSpend(budget: { organizationId?: string;
     cloudAccountIds: string[];
     services: string[];
     period: string;
@@ -213,6 +213,16 @@ export class BudgetsService {
     const where: Record<string, unknown> = {
       date: { gte: periodStart > budget.startDate ? periodStart : budget.startDate },
     };
+
+    if (!budget.cloudAccountIds || budget.cloudAccountIds.length === 0) {
+      // Fast path: find active account IDs for the org
+      // @ts-ignore
+      const accounts = await this.prisma.cloudAccount.findMany({
+        where: { organizationId: budget.organizationId, isActive: true },
+        select: { id: true },
+      });
+      where['cloudAccountId'] = { in: accounts.map(a => a.id) };
+    }
 
     if (budget.cloudAccountIds.length > 0) {
       where['cloudAccountId'] = { in: budget.cloudAccountIds };

@@ -319,16 +319,23 @@ export class AuthService {
     'www', 'mail', 'flareo', 'support', 'help', 'about', 'pricing',
   ]);
 
-  /** Google OAuth redirect URL */
-  getGoogleAuthUrl(): string {
+  /** Google OAuth redirect URL — returns URL + a CSRF state token stored in Redis */
+  async getGoogleAuthUrl(): Promise<{ url: string; state: string }> {
     const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
     const redirectUri = `${this.configService.get<string>('apiBaseUrl')}/api/v1/auth/google/callback`;
     const client = new OAuth2Client(clientId, undefined, redirectUri);
-    return client.generateAuthUrl({
+
+    // Generate a cryptographically random state value and store it in Redis (5-min TTL)
+    const state = crypto.randomBytes(32).toString('hex');
+    await this.redis.set(`oauth:state:${state}`, '1', 300);
+
+    const url = client.generateAuthUrl({
       access_type: 'offline',
       scope: ['openid', 'email', 'profile'],
       prompt: 'select_account',
+      state,
     });
+    return { url, state };
   }
 
   /** Exchange Google auth code → find or create user → return tokens */

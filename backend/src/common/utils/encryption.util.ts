@@ -9,10 +9,10 @@ const TAG_LENGTH    = 16;  // 128-bit auth tag
 
 function getKey(): Buffer {
   const key = process.env['ENCRYPTION_KEY'];
-  if (!key || key.length !== 32) {
-    throw new Error('ENCRYPTION_KEY must be exactly 32 characters');
+  if (!key || key.length !== 64 || !/^[0-9a-fA-F]+$/.test(key)) {
+    throw new Error('ENCRYPTION_KEY must be exactly 64-character hex string');
   }
-  return Buffer.from(key, 'utf8');
+  return Buffer.from(key, 'hex');
 }
 
 export interface EncryptedData {

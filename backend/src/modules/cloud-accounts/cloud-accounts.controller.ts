@@ -161,6 +161,7 @@ export class CloudAccountsController {
     @Res() res: Response,
   ) {
     const frontendUrl = process.env['FRONTEND_URL'] ?? 'https://app.flareo.in';
+    if (!state || !code) return res.redirect(`${frontendUrl}/cloud-accounts?error=missing_params`);
     try {
       await this.cloudAccountsService.createFromOAuth(provider.toUpperCase(), code, state);
       return res.redirect(`${frontendUrl}/cloud-accounts?connected=true`);

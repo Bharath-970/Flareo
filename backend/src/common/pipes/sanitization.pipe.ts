@@ -6,17 +6,19 @@ import {
 } from '@nestjs/common';
 import sanitizeHtml from 'sanitize-html';
 
+// Note: NO /g flag — stateful RegExp with /g maintains lastIndex across calls,
+// causing alternating requests to bypass pattern matching.
 const SQL_INJECTION_PATTERNS = [
-  /(\b(SELECT|INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|EXEC|UNION|FETCH|DECLARE|CAST|CONVERT)\b)/gi,
-  /(--|;|\/\*|\*\/|xp_|CHAR\(|NCHAR\()/gi,
+  /(\b(SELECT|INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|EXEC|UNION|FETCH|DECLARE|CAST|CONVERT)\b)/i,
+  /(--|;|\/\*|\*\/|xp_|CHAR\(|NCHAR\()/i,
 ];
 
 const XSS_PATTERNS = [
-  /<script[\s\S]*?>[\s\S]*?<\/script>/gi,
-  /<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi,
-  /javascript:/gi,
-  /on\w+\s*=/gi,
-  /data:text\/html/gi,
+  /<script[\s\S]*?>[\s\S]*?<\/script>/i,
+  /<iframe[\s\S]*?>[\s\S]*?<\/iframe>/i,
+  /javascript:/i,
+  /on\w+\s*=/i,
+  /data:text\/html/i,
 ];
 
 function sanitizeValue(value: unknown): unknown {
