@@ -1,9 +1,11 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query } from '@nestjs/common';
+import { UseGuards, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { RecommendationsService } from './recommendations.service';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
 import { IsEnum, IsOptional } from 'class-validator';
-import { RecommendationStatus } from '@flareo/shared';
+import { RecommendationStatus, PlanTier } from '@flareo/shared';
+import { RequireTier } from '../../common/decorators/require-tier.decorator';
+import { TierGuard } from '../../common/guards/tier.guard';
 
 class UpdateStatusDto {
   @IsEnum(RecommendationStatus)
@@ -17,6 +19,8 @@ class FilterQuery {
 }
 
 @Controller('recommendations')
+@UseGuards(TierGuard)
+@RequireTier(PlanTier.PROFESSIONAL)
 export class RecommendationsController {
   constructor(private readonly service: RecommendationsService) {}
 

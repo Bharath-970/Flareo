@@ -158,6 +158,13 @@ export class OrganizationsService {
     ]);
 
     // Find user by email
+    // Check Seat Limits before inviting
+    const subscription = await this.prisma.subscription.findUnique({ where: { organizationId } });
+    const currentMembersCount = await this.prisma.organizationMember.count({ where: { organizationId } });
+    if (subscription && subscription.seats !== -1 && currentMembersCount >= subscription.seats) {
+      throw new ConflictException('Seat limit reached for your current plan.');
+    }
+
     const targetUser = await this.prisma.user.findUnique({
       where: { email: dto.email },
       select: { id: true },

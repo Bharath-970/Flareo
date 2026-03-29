@@ -1,4 +1,5 @@
 import {
+  UseGuards,
   Body,
   Controller,
   Delete,
@@ -14,9 +15,13 @@ import { BudgetsService } from './budgets.service';
 import { CreateBudgetDto } from './dto/create-budget.dto';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { Role } from '@flareo/shared';
+import { Role, PlanTier } from '@flareo/shared';
+import { RequireTier } from '../../common/decorators/require-tier.decorator';
+import { TierGuard } from '../../common/guards/tier.guard';
 
 @Controller('budgets')
+@UseGuards(TierGuard)
+@RequireTier(PlanTier.PROFESSIONAL)
 export class BudgetsController {
   constructor(private readonly budgetsService: BudgetsService) {}
 
