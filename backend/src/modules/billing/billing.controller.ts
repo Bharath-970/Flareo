@@ -65,15 +65,12 @@ export class BillingController {
 
     // Idempotency: skip duplicate webhook deliveries (Razorpay retries on 5xx)
     const idempotencyKey = `webhook:rzp:${eventId}`;
-    const alreadyProcessed = await this.redis.exists(idempotencyKey);
-    if (alreadyProcessed) {
-      return { received: true, skipped: true };
+    const acquiredLock = await this.redis.setnx(idempotencyKey, '1', 172800);
+    if (!acquiredLock) {
+      return { received: true, skipped: true }; // Atomic lock failure = duplicate execution
     }
 
     await this.billingService.handleWebhookEvent(eventType, payload['payload'] as Record<string, unknown>);
-
-    // Mark as processed for 48 hours
-    await this.redis.set(idempotencyKey, '1', 172800);
 
     return { received: true };
   }

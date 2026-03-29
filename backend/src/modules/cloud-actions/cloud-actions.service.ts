@@ -164,7 +164,15 @@ export class CloudActionsService {
     });
   }
 
+  private async clearStatsCache(orgId: string) {
+    if (orgId) await this.redis.del(`actions-stats:${orgId}`);
+  }
+
   async getStats(organizationId: string) {
+    const cacheKey = `actions-stats:${organizationId}`;
+    const cached = await this.redis.getJson<any>(cacheKey);
+    if (cached) return cached;
+
     const accounts = await this.prisma.cloudAccount.findMany({
       where: { organizationId, isActive: true },
       select: { id: true },
@@ -188,7 +196,7 @@ export class CloudActionsService {
 
     const criticalDailyWaste = parseFloat((criticalSavingsResult._sum.estimatedSavings ?? new Decimal(0)).toString()) / 30;
 
-    return {
+    const result = {
       pending,
       executed,
       totalSavingsRealized: parseFloat((savingsResult._sum.estimatedSavings ?? new Decimal(0)).toString()),
@@ -196,6 +204,9 @@ export class CloudActionsService {
       criticalDailyWaste: Math.round(criticalDailyWaste),
       scheduledCount,
     };
+
+    await this.redis.setJson(cacheKey, result, 300); // Cache stats for 5 minutes
+    return result;
   }
 
   // ── Actions ─────────────────────────────────────────────────────────────────
@@ -220,12 +231,14 @@ export class CloudActionsService {
     });
 
     await this.queue.add({ actionId: id }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } });
+    await this.clearStatsCache(organizationId);
     this.logger.log(`Action ${id} approved by ${userId}, queued for execution`);
   }
 
   async ignore(id: string, organizationId: string): Promise<void> {
     await this.findAndVerifyOwnership(id, organizationId);
     await this.prisma.cloudAction.update({ where: { id }, data: { status: CloudActionStatus.IGNORED } });
+    await this.clearStatsCache(organizationId);
   }
 
   async snooze(id: string, organizationId: string, days: number): Promise<void> {
@@ -234,6 +247,7 @@ export class CloudActionsService {
       where: { id },
       data: { status: CloudActionStatus.SNOOZED, snoozedUntil: addDays(new Date(), days) },
     });
+    await this.clearStatsCache(organizationId);
   }
 
   async rollback(id: string, organizationId: string, userId: string): Promise<void> {
@@ -264,6 +278,7 @@ export class CloudActionsService {
       },
     });
 
+    await this.clearStatsCache(organizationId);
     this.logger.log(`Rollback queued for action ${id} by ${userId}`);
   }
 
@@ -288,6 +303,7 @@ export class CloudActionsService {
         where: { id: action.cloudAccount.organizationId },
         data: { executedActionsCount: { increment: 1 } },
       });
+      await this.clearStatsCache(action.cloudAccount.organizationId);
     }
   }
 
