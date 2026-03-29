@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import {
   LayoutDashboard, BarChart3, Cloud, Lightbulb,
   Target, FileText, Settings, LogOut, Zap,
-  Shield, Eye, Wrench, DollarSign, Bell, ScrollText, Bot,
+  Shield, Eye, Wrench, DollarSign, Bell, ScrollText, Bot, IndianRupee,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/auth.store';
 import { api } from '@/lib/api';
@@ -31,6 +31,7 @@ const navItems = [
   { href: '/budgets', label: 'Budgets', icon: Target },
   { href: '/reports', label: 'Reports', icon: FileText },
   { href: '/autopilot', label: 'Autopilot', icon: Bot },
+  { href: '/billing', label: 'Cloud Bill', icon: IndianRupee },
 ];
 
 export function Sidebar() {

@@ -9,7 +9,7 @@ import { api } from '@/lib/api';
 import { formatCurrency, formatPercent } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
 import {
-  TrendingUp, TrendingDown, Cloud, DollarSign, AlertTriangle,
+  TrendingUp, TrendingDown, Cloud, AlertTriangle,
   Sun, Sunset, Moon, Sunrise, ShieldCheck, ArrowRight,
   Flame, Radio,
 } from 'lucide-react';
@@ -285,7 +285,7 @@ export default function DashboardPage() {
         <StatCard
           title="This Month"
           value={formatCurrency(summary?.currentMonthCost ?? 0, currency)}
-          icon={<DollarSign className="h-5 w-5 text-blue-500" />}
+          icon={<span className="h-5 w-5 text-blue-500 text-base font-semibold flex items-center justify-center">₹</span>}
           subtitle="Current billing period"
           orbitPeriod={ORBIT_PERIODS[0]}
         />
