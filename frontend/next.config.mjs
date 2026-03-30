@@ -38,7 +38,7 @@ const nextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://checkout.razorpay.com",
               "frame-src https://api.razorpay.com",
-              "connect-src 'self' https://api.flareo.in https://api.razorpay.com https://lumberjack.razorpay.com",
+              "connect-src 'self' https://api.flareo.in wss://api.flareo.in ws://localhost:3000 https://api.razorpay.com https://lumberjack.razorpay.com",
               "img-src 'self' data: https://avatars.githubusercontent.com https://lh3.googleusercontent.com https://epcqghieikhdyjittytq.supabase.co",
               "style-src 'self' 'unsafe-inline'",
               "font-src 'self'",

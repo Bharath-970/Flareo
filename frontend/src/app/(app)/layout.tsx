@@ -4,11 +4,13 @@ import { AuthHydrator } from '@/components/AuthHydrator';
 import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { TwinkleCanvas } from '@/components/ui/TwinkleCanvas';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { SocketListener } from '@/components/SocketListener';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative flex min-h-screen bg-[#FAFAF7] dark:bg-gray-950">
       <AuthHydrator />
+      <SocketListener />
       <Sidebar />
       <main className="relative flex-1 overflow-auto">
         {/* Top bar with theme toggle + notification bell */}

@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
 import { InjectQueue } from '@nestjs/bull';
@@ -37,6 +38,7 @@ export class CloudActionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    private readonly eventEmitter: EventEmitter2,
     @InjectQueue(CLOUD_ACTIONS_QUEUE) private readonly queue: Queue,
   ) {}
 
@@ -133,6 +135,14 @@ export class CloudActionsService {
       `Losing ${dailyStr} right now. Review and fix in Actions.`,
       action.id,
     );
+
+    this.eventEmitter.emit('action.created', {
+      organizationId: account.organizationId,
+      actionId: action.id,
+      type: actionType,
+      severity,
+      resourceId: rec.resourceId,
+    });
 
     this.logger.log(`Created ${severity} ${verdict} ${actionType} action for ${rec.resourceId} (score: ${confidenceScore})`);
   }
@@ -285,7 +295,7 @@ export class CloudActionsService {
   async markExecuted(id: string): Promise<void> {
     const action = await this.prisma.cloudAction.findUnique({
       where: { id },
-      select: { isIrreversible: true, cloudAccount: { select: { organizationId: true } } },
+      select: { isIrreversible: true, estimatedSavings: true, cloudAccount: { select: { organizationId: true } } },
     });
 
     const rollbackData = action && !action.isIrreversible
@@ -304,14 +314,29 @@ export class CloudActionsService {
         data: { executedActionsCount: { increment: 1 } },
       });
       await this.clearStatsCache(action.cloudAccount.organizationId);
+
+      this.eventEmitter.emit('action.executed', {
+        organizationId: action.cloudAccount.organizationId,
+        actionId: id,
+        savingsMonthly: parseFloat((action.estimatedSavings ?? new Decimal(0)).toString()),
+      });
     }
   }
 
   async markFailed(id: string, error: string): Promise<void> {
-    await this.prisma.cloudAction.update({
+    const action = await this.prisma.cloudAction.update({
       where: { id },
       data: { status: CloudActionStatus.FAILED, errorMessage: error },
+      select: { cloudAccount: { select: { organizationId: true } } },
     });
+
+    if (action.cloudAccount?.organizationId) {
+      this.eventEmitter.emit('action.failed', {
+        organizationId: action.cloudAccount.organizationId,
+        actionId: id,
+        error,
+      });
+    }
   }
 
   async unSnoozeExpired(): Promise<void> {

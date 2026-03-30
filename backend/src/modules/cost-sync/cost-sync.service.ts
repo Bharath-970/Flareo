@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -28,6 +29,7 @@ export class CostSyncService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cloudAccountsService: CloudAccountsService,
+    private readonly eventEmitter: EventEmitter2,
     @InjectQueue(COST_SYNC_QUEUE) private readonly syncQueue: Queue<SyncJobData>,
   ) {}
 
@@ -98,6 +100,12 @@ export class CostSyncService {
 
       // Rebuild daily summaries for the date range
       await this.rebuildDailySummaries(account.id, startDate, endDate);
+
+      this.eventEmitter.emit('sync.completed', {
+        organizationId: account.organizationId,
+        cloudAccountId: account.id,
+        recordsSynced,
+      });
 
       // Update sync job and account status
       await this.prisma.$transaction([
