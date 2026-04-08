@@ -17,6 +17,7 @@ exports.PLAN_CONFIGS = {
             'Basic analytics',
             'Email alerts',
             'CSV exports',
+            'Audit logs (7 days, up to 300 rows)',
         ],
     },
     [enums_1.PlanTier.PROFESSIONAL]: {
@@ -36,7 +37,7 @@ exports.PLAN_CONFIGS = {
             'Email + Slack alerts',
             'CSV & PDF exports',
             'Budget management',
-            'Audit logs',
+            'Audit logs (90 days + filters)',
         ],
     },
     [enums_1.PlanTier.ENTERPRISE]: {
@@ -54,7 +55,7 @@ exports.PLAN_CONFIGS = {
             'Custom alert rules',
             'All export formats',
             'Cost allocation & chargeback',
-            'Audit logs',
+            'Audit logs (unlimited + export/compliance)',
             'Priority support',
             'Custom integrations',
         ],

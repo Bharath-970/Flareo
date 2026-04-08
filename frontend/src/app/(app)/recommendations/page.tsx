@@ -16,6 +16,8 @@ interface Recommendation {
   type: string;
   title: string;
   description: string;
+  region?: string | null;
+  resourceId?: string | null;
   estimatedMonthlySavings: number;
   effort: string | null;
   priority: number;
@@ -24,16 +26,16 @@ interface Recommendation {
 }
 
 const effortColor: Record<string, string> = {
-  LOW:    'bg-green-100 text-green-700',
+  LOW: 'bg-green-100 text-green-700',
   MEDIUM: 'bg-yellow-100 text-yellow-700',
-  HIGH:   'bg-red-100 text-red-700',
+  HIGH: 'bg-red-100 text-red-700',
 };
 
 const typeLabel: Record<string, string> = {
-  IDLE_RESOURCE:        'Idle Resource',
-  RIGHTSIZING:          'Rightsizing',
-  RESERVED_INSTANCE:    'Reserved Instance',
-  SPOT_INSTANCE:        'Spot Instance',
+  IDLE_RESOURCE: 'Idle Resource',
+  RIGHTSIZING: 'Rightsizing',
+  RESERVED_INSTANCE: 'Reserved Instance',
+  SPOT_INSTANCE: 'Spot Instance',
   STORAGE_OPTIMIZATION: 'Storage Optimization',
   NETWORK_OPTIMIZATION: 'Network Optimization',
 };
@@ -44,6 +46,27 @@ interface ActionGuide {
   impact: string[];
   steps: string[];
   cli?: string;
+}
+
+function inferAwsRegion(rec: Recommendation): string | null {
+  if (rec.region && rec.region.trim()) return rec.region.trim();
+
+  // Prefer region parsed from ARN resource IDs when available.
+  const arnRegion = rec.resourceId?.match(/^arn:[^:]+:[^:]*:([a-z0-9-]+):/i)?.[1];
+  if (arnRegion) return arnRegion.toLowerCase();
+
+  // Fallback: try extracting a standard AWS region token from text.
+  const text = `${rec.title} ${rec.description}`;
+  const textRegion = text.match(/\b([a-z]{2}-[a-z]+-\d)\b/i)?.[1];
+  if (textRegion) return textRegion.toLowerCase();
+
+  return null;
+}
+
+function withAwsRegion(command: string, rec: Recommendation): string {
+  const region = inferAwsRegion(rec);
+  if (region) return `${command} --region ${region}`;
+  return `${command} --region <YOUR_REGION>\n# Replace <YOUR_REGION> with the resource's AWS region`;
 }
 
 function getActionGuide(rec: Recommendation): ActionGuide {
@@ -69,7 +92,7 @@ function getActionGuide(rec: Recommendation): ActionGuide {
         'Type "confirm" in the prompt and click Delete',
         'Return here and click "Mark as applied" to record the saving',
       ],
-      cli: 'aws elbv2 delete-load-balancer --load-balancer-arn <ALB_ARN> --region ap-south-1',
+      cli: withAwsRegion('aws elbv2 delete-load-balancer --load-balancer-arn <ALB_ARN>', rec),
     };
   }
 
@@ -112,7 +135,7 @@ function getActionGuide(rec: Recommendation): ActionGuide {
         'Set a CloudWatch alarm: CPU > 80% for 15 min → notify you',
         'Return here and click "Mark as applied"',
       ],
-      cli: 'aws ec2 modify-instance-attribute --instance-id <ID> --instance-type t3.small',
+      cli: withAwsRegion('aws ec2 modify-instance-attribute --instance-id <ID> --instance-type t3.small', rec),
     };
   }
 
@@ -401,11 +424,10 @@ export default function RecommendationsPage() {
               <button
                 key={e ?? 'all'}
                 onClick={() => setEffortFilter(e)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                  effortFilter === e
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${effortFilter === e
                     ? 'bg-stone-900 text-white'
                     : 'bg-white border border-gray-200 text-gray-600 hover:border-gray-400'
-                }`}
+                  }`}
               >
                 {e === null ? 'All' : e.charAt(0) + e.slice(1).toLowerCase()}
               </button>
@@ -417,11 +439,10 @@ export default function RecommendationsPage() {
               <button
                 key={s}
                 onClick={() => setSortBy(s)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors capitalize ${
-                  sortBy === s
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors capitalize ${sortBy === s
                     ? 'bg-stone-900 text-white'
                     : 'bg-white border border-gray-200 text-gray-600 hover:border-gray-400'
-                }`}
+                  }`}
               >
                 {s === 'savings' ? 'Highest savings' : 'Priority'}
               </button>

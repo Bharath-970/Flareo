@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/store/auth.store';
 import { api } from '@/lib/api';
-import { PlanTier, Role } from '@flareo/shared';
+import { Role } from '@flareo/shared';
 
 const ROLE_META: Record<string, { label: string; color: string; bg: string; icon: React.ReactNode }> = {
   [Role.ADMIN]:    { label: 'Admin',    color: 'text-purple-700 dark:text-purple-400', bg: 'bg-purple-100 dark:bg-purple-900/40', icon: <Shield    className="h-2.5 w-2.5" /> },
@@ -37,10 +37,6 @@ const navItems = [
 export function Sidebar() {
   const pathname = usePathname();
   const { user, organization, role, clearAuth } = useAuthStore();
-  const tier = organization?.subscription?.tier as PlanTier | undefined;
-  const canAccessAudit =
-    role === Role.ADMIN &&
-    (tier === PlanTier.PROFESSIONAL || tier === PlanTier.ENTERPRISE);
 
   return (
     <aside className="flex flex-col w-60 min-h-screen bg-white dark:bg-gray-900 border-r border-stone-100 dark:border-gray-800">
@@ -135,7 +131,7 @@ export function Sidebar() {
         {/* Divider */}
         <div className="h-px bg-stone-100 dark:bg-gray-800 mx-1 mb-1" />
 
-        {canAccessAudit && (
+        {role === Role.ADMIN && (
           <Link
             href="/settings/audit"
             className={cn(

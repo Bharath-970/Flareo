@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Image from 'next/image';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -32,6 +32,10 @@ interface AuditLogsResponse {
     total: number;
     page: number;
     limit: number;
+    tier?: PlanTier;
+    retentionDays?: number | null;
+    maxRows?: number | null;
+    filtersEnabled?: boolean;
   };
 }
 
@@ -59,7 +63,11 @@ export default function AuditLogPage() {
   const { role, organization } = useAuthStore();
   const organizationId = organization?.id;
   const tier = (organization?.subscription?.tier as PlanTier | undefined) ?? PlanTier.STARTER;
-  const hasTierAccess = tier === PlanTier.PROFESSIONAL || tier === PlanTier.ENTERPRISE;
+  const canUseFilters = tier === PlanTier.PROFESSIONAL || tier === PlanTier.ENTERPRISE;
+  const [actionDraft, setActionDraft] = useState('');
+  const [resourceTypeDraft, setResourceTypeDraft] = useState('');
+  const [actionFilter, setActionFilter] = useState('');
+  const [resourceTypeFilter, setResourceTypeFilter] = useState('');
 
   const {
     data,
@@ -69,10 +77,16 @@ export default function AuditLogPage() {
     fetchNextPage,
     isFetchingNextPage,
   } = useInfiniteQuery({
-    queryKey: ['audit-logs', organizationId],
+    queryKey: ['audit-logs', organizationId, actionFilter, resourceTypeFilter],
     initialPageParam: 0,
     queryFn: async ({ pageParam }) => {
-      const res = await api.get<AuditLogsResponse>(`/audit-logs?page=${pageParam}&limit=50`);
+      const params = new URLSearchParams({
+        page: String(pageParam),
+        limit: '50',
+      });
+      if (canUseFilters && actionFilter) params.set('action', actionFilter);
+      if (canUseFilters && resourceTypeFilter) params.set('resourceType', resourceTypeFilter);
+      const res = await api.get<AuditLogsResponse>(`/audit-logs?${params.toString()}`);
       return res.data.data;
     },
     getNextPageParam: (lastPage, allPages) => {
@@ -80,7 +94,7 @@ export default function AuditLogPage() {
       if (loadedCount >= lastPage.total) return undefined;
       return lastPage.page + 1;
     },
-    enabled: !!organizationId && role === Role.ADMIN && hasTierAccess,
+    enabled: !!organizationId && role === Role.ADMIN,
     staleTime: 60_000,
   });
 
@@ -94,19 +108,13 @@ export default function AuditLogPage() {
     );
   }
 
-  if (!hasTierAccess) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <ScrollText className="h-10 w-10 text-stone-300 mb-3" />
-        <p className="font-semibold text-stone-900">Upgrade required</p>
-        <p className="text-sm text-stone-400 mt-1">Audit Log is available on Professional and Enterprise plans.</p>
-      </div>
-    );
-  }
-
   const allLogs = data?.pages.flatMap((page) => page.logs) ?? [];
   const total = data?.pages[0]?.total ?? 0;
   const hasMore = hasNextPage ?? false;
+  const retentionDays =
+    data?.pages[0]?.retentionDays ??
+    (tier === PlanTier.STARTER ? 7 : tier === PlanTier.PROFESSIONAL ? 90 : null);
+  const maxRows = data?.pages[0]?.maxRows ?? null;
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -116,7 +124,66 @@ export default function AuditLogPage() {
           Complete record of actions taken in your organization
           {total > 0 ? ` · ${total.toLocaleString()} entries` : ''}
         </p>
+        <p className="text-xs text-stone-400 mt-2">
+          {tier === PlanTier.STARTER
+            ? `Starter plan: last ${retentionDays ?? 7} days, up to ${maxRows ?? 300} rows, no export.`
+            : tier === PlanTier.PROFESSIONAL
+              ? `Professional plan: last ${retentionDays ?? 90} days with filters.`
+              : 'Enterprise plan: unlimited retention with export/compliance features.'}
+        </p>
       </div>
+
+      {canUseFilters && (
+        <form
+          className="bg-white border border-stone-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setActionFilter(actionDraft.trim());
+            setResourceTypeFilter(resourceTypeDraft.trim());
+          }}
+        >
+          <select
+            value={actionDraft}
+            onChange={(e) => setActionDraft(e.target.value)}
+            className="sm:col-span-1 rounded-xl border border-stone-200 px-3 py-2 text-sm"
+          >
+            <option value="">All actions</option>
+            <option value="CREATE">Create</option>
+            <option value="UPDATE">Update</option>
+            <option value="DELETE">Delete</option>
+            <option value="LOGIN">Login</option>
+            <option value="LOGOUT">Logout</option>
+            <option value="APPROVE">Approve</option>
+            <option value="EXECUTE">Execute</option>
+          </select>
+          <input
+            value={resourceTypeDraft}
+            onChange={(e) => setResourceTypeDraft(e.target.value)}
+            placeholder="Filter by resource type"
+            className="sm:col-span-2 rounded-xl border border-stone-200 px-3 py-2 text-sm"
+          />
+          <div className="sm:col-span-1 flex items-center gap-2">
+            <button
+              type="submit"
+              className="flex-1 rounded-xl bg-stone-900 text-white text-sm font-semibold py-2 hover:bg-stone-800"
+            >
+              Apply
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActionDraft('');
+                setResourceTypeDraft('');
+                setActionFilter('');
+                setResourceTypeFilter('');
+              }}
+              className="flex-1 rounded-xl border border-stone-200 text-sm font-semibold py-2 hover:bg-stone-50"
+            >
+              Clear
+            </button>
+          </div>
+        </form>
+      )}
 
       {isLoading ? (
         <TableSkeleton rows={6} />

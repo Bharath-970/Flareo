@@ -41,7 +41,7 @@ const ALL_FEATURES = [
   { label: 'Custom alert rules', starter: false, professional: false, enterprise: true },
   { label: 'CSV export', starter: true, professional: true, enterprise: true },
   { label: 'PDF & XLSX reports', starter: false, professional: true, enterprise: true },
-  { label: 'Audit logs', starter: false, professional: true, enterprise: true },
+  { label: 'Audit logs', starter: '7 days · 300 rows', professional: '90 days + filters', enterprise: 'Unlimited + export/compliance' },
   { label: 'Cost allocation / chargeback', starter: true, professional: true, enterprise: true },
   { label: 'Custom integrations', starter: false, professional: false, enterprise: true },
   { label: 'Priority support', starter: false, professional: false, enterprise: true },
@@ -232,7 +232,7 @@ export default function PricingPage() {
               },
               {
                 q: 'What is the Enterprise plan?',
-                a: 'Enterprise is for teams with 10+ cloud accounts, custom alert rules, dedicated support, and custom integrations. Contact sales@flareo.in for a custom quote.',
+                a: 'Enterprise is for teams with 10+ cloud accounts, custom alert rules, unlimited audit retention with export/compliance, dedicated support, and custom integrations. Contact sales@flareo.in for a custom quote.',
               },
             ].map(({ q, a }) => (
               <div key={q} className="bg-white border border-stone-200/80 rounded-xl p-6 shadow-sm">

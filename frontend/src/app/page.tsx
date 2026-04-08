@@ -1192,7 +1192,7 @@ const plans = [
     price: '₹2,099',
     usd: '~$25/mo',
     description: 'Perfect for small teams getting started with cost visibility.',
-    features: ['3 cloud accounts', '5 team seats', 'Anomaly detection', 'Budget alerts & guardrails', 'Basic AI recommendations', 'Cost allocation & chargeback', 'CSV exports', '30-day history'],
+    features: ['3 cloud accounts', '5 team seats', 'Anomaly detection', 'Budget alerts & guardrails', 'Basic AI recommendations', 'Cost allocation & chargeback', 'CSV exports', '30-day history', 'Audit logs (7 days, up to 300 rows, no export)'],
     cta: 'Start free trial',
     highlighted: false,
   },
@@ -1201,7 +1201,7 @@ const plans = [
     price: '₹5,999',
     usd: '~$72/mo',
     description: 'For growing teams that need automation and deeper analytics.',
-    features: ['10 cloud accounts', '20 seats', 'Everything in Starter', 'Full AI recommendations', 'AI forecasting', 'CSV · XLSX · PDF reports', 'Autonomous cost actions', 'Slack & email alerts', '12-month history'],
+    features: ['10 cloud accounts', '20 seats', 'Everything in Starter', 'Full AI recommendations', 'AI forecasting', 'CSV · XLSX · PDF reports', 'Autonomous cost actions', 'Slack & email alerts', '12-month history', 'Audit logs (90 days + filters)'],
     cta: 'Start free trial',
     highlighted: true,
   },
@@ -1210,7 +1210,7 @@ const plans = [
     price: '₹12,999',
     usd: '~$156/mo',
     description: 'For large orgs with complex multi-cloud environments.',
-    features: ['Unlimited accounts', 'Unlimited seats', 'Everything in Pro', 'Full audit log', 'Custom integrations', 'SSO & SAML', 'Dedicated CSM'],
+    features: ['Unlimited accounts', 'Unlimited seats', 'Everything in Pro', 'Audit logs (unlimited + export/compliance)', 'Custom integrations', 'SSO & SAML', 'Dedicated CSM'],
     cta: 'Contact sales',
     highlighted: false,
   },
@@ -1281,6 +1281,16 @@ function Pricing() {
             </FadeUp>
           ))}
         </div>
+
+        <FadeUp className="mt-8 text-center">
+          <Link
+            href="/pricing"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-blue-700 transition-colors"
+          >
+            See full plan comparison
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </FadeUp>
       </div>
     </section>
   );

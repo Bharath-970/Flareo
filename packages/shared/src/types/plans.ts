@@ -25,6 +25,7 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
       'Basic analytics',
       'Email alerts',
       'CSV exports',
+      'Audit logs (7 days, up to 300 rows)',
     ],
   },
   [PlanTier.PROFESSIONAL]: {
@@ -44,7 +45,7 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
       'Email + Slack alerts',
       'CSV & PDF exports',
       'Budget management',
-      'Audit logs',
+      'Audit logs (90 days + filters)',
     ],
   },
   [PlanTier.ENTERPRISE]: {
@@ -62,7 +63,7 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
       'Custom alert rules',
       'All export formats',
       'Cost allocation & chargeback',
-      'Audit logs',
+      'Audit logs (unlimited + export/compliance)',
       'Priority support',
       'Custom integrations',
     ],
