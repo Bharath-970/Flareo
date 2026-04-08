@@ -36,6 +36,7 @@ exports.PLAN_CONFIGS = {
             'Email + Slack alerts',
             'CSV & PDF exports',
             'Budget management',
+            'Audit logs',
         ],
     },
     [enums_1.PlanTier.ENTERPRISE]: {

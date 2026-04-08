@@ -1,14 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Image from 'next/image';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { ScrollText, ChevronDown } from 'lucide-react';
 import { TableSkeleton } from '@/components/ui/Skeleton';
 import { format } from 'date-fns';
 import { useAuthStore } from '@/store/auth.store';
-import { Role } from '@flareo/shared';
+import { PlanTier, Role } from '@flareo/shared';
 
 interface AuditUser {
   firstName: string;
@@ -36,13 +36,13 @@ interface AuditLogsResponse {
 }
 
 const ACTION_STYLES: Record<string, { label: string; color: string; bg: string }> = {
-  CREATE:  { label: 'Create',  color: 'text-emerald-700', bg: 'bg-emerald-100' },
-  UPDATE:  { label: 'Update',  color: 'text-blue-700',    bg: 'bg-blue-100'    },
-  DELETE:  { label: 'Delete',  color: 'text-red-700',     bg: 'bg-red-100'     },
-  LOGIN:   { label: 'Login',   color: 'text-stone-700',   bg: 'bg-stone-100'   },
-  LOGOUT:  { label: 'Logout',  color: 'text-stone-700',   bg: 'bg-stone-100'   },
-  APPROVE: { label: 'Approve', color: 'text-violet-700',  bg: 'bg-violet-100'  },
-  EXECUTE: { label: 'Execute', color: 'text-orange-700',  bg: 'bg-orange-100'  },
+  CREATE: { label: 'Create', color: 'text-emerald-700', bg: 'bg-emerald-100' },
+  UPDATE: { label: 'Update', color: 'text-blue-700', bg: 'bg-blue-100' },
+  DELETE: { label: 'Delete', color: 'text-red-700', bg: 'bg-red-100' },
+  LOGIN: { label: 'Login', color: 'text-stone-700', bg: 'bg-stone-100' },
+  LOGOUT: { label: 'Logout', color: 'text-stone-700', bg: 'bg-stone-100' },
+  APPROVE: { label: 'Approve', color: 'text-violet-700', bg: 'bg-violet-100' },
+  EXECUTE: { label: 'Execute', color: 'text-orange-700', bg: 'bg-orange-100' },
 };
 
 function ActionBadge({ action }: { action: string }) {
@@ -56,22 +56,31 @@ function ActionBadge({ action }: { action: string }) {
 }
 
 export default function AuditLogPage() {
-  const { role } = useAuthStore();
-  const [page, setPage] = useState(0);
-  const [allLogs, setAllLogs] = useState<AuditLogEntry[]>([]);
+  const { role, organization } = useAuthStore();
+  const organizationId = organization?.id;
+  const tier = (organization?.subscription?.tier as PlanTier | undefined) ?? PlanTier.STARTER;
+  const hasTierAccess = tier === PlanTier.PROFESSIONAL || tier === PlanTier.ENTERPRISE;
 
-  const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['audit-logs', page],
-    queryFn: async () => {
-      const res = await api.get<AuditLogsResponse>(`/audit-logs?page=${page}&limit=50`);
-      const result = res.data.data;
-      if (page === 0) {
-        setAllLogs(result.logs);
-      } else {
-        setAllLogs((prev) => [...prev, ...result.logs]);
-      }
-      return result;
+  const {
+    data,
+    isLoading,
+    isFetching,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ['audit-logs', organizationId],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }) => {
+      const res = await api.get<AuditLogsResponse>(`/audit-logs?page=${pageParam}&limit=50`);
+      return res.data.data;
     },
+    getNextPageParam: (lastPage, allPages) => {
+      const loadedCount = allPages.reduce((sum, page) => sum + page.logs.length, 0);
+      if (loadedCount >= lastPage.total) return undefined;
+      return lastPage.page + 1;
+    },
+    enabled: !!organizationId && role === Role.ADMIN && hasTierAccess,
     staleTime: 60_000,
   });
 
@@ -85,7 +94,19 @@ export default function AuditLogPage() {
     );
   }
 
-  const hasMore = data ? allLogs.length < data.total : false;
+  if (!hasTierAccess) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center">
+        <ScrollText className="h-10 w-10 text-stone-300 mb-3" />
+        <p className="font-semibold text-stone-900">Upgrade required</p>
+        <p className="text-sm text-stone-400 mt-1">Audit Log is available on Professional and Enterprise plans.</p>
+      </div>
+    );
+  }
+
+  const allLogs = data?.pages.flatMap((page) => page.logs) ?? [];
+  const total = data?.pages[0]?.total ?? 0;
+  const hasMore = hasNextPage ?? false;
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -93,11 +114,11 @@ export default function AuditLogPage() {
         <h1 className="text-2xl font-bold text-stone-900">Audit Log</h1>
         <p className="text-stone-500 mt-1">
           Complete record of actions taken in your organization
-          {data ? ` · ${data.total.toLocaleString()} entries` : ''}
+          {total > 0 ? ` · ${total.toLocaleString()} entries` : ''}
         </p>
       </div>
 
-      {isLoading && page === 0 ? (
+      {isLoading ? (
         <TableSkeleton rows={6} />
       ) : allLogs.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 text-center">
@@ -174,11 +195,11 @@ export default function AuditLogPage() {
           {hasMore && (
             <div className="flex justify-center">
               <button
-                onClick={() => setPage((p) => p + 1)}
-                disabled={isFetching}
+                onClick={() => void fetchNextPage()}
+                disabled={isFetchingNextPage || isFetching}
                 className="flex items-center gap-2 text-sm font-medium text-stone-600 bg-white border border-stone-200 hover:bg-stone-50 px-5 py-2.5 rounded-xl transition-colors disabled:opacity-50"
               >
-                {isFetching ? (
+                {isFetchingNextPage ? (
                   <div className="h-4 w-4 rounded-full border-2 border-stone-300 border-t-stone-700 animate-spin" />
                 ) : (
                   <ChevronDown className="h-4 w-4" />

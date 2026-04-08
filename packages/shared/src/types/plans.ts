@@ -44,6 +44,7 @@ export const PLAN_CONFIGS: Record<PlanTier, PlanConfig> = {
       'Email + Slack alerts',
       'CSV & PDF exports',
       'Budget management',
+      'Audit logs',
     ],
   },
   [PlanTier.ENTERPRISE]: {
