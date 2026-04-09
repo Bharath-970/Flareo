@@ -19,10 +19,17 @@ const playfair = Playfair_Display({
 export const metadata: Metadata = {
   title: 'Flareo - Cloud Cost Intelligence',
   description: 'Unify, analyze, and optimize your cloud spending across AWS, GCP, Azure, and DigitalOcean with AI-powered insights.',
+  manifest: '/site.webmanifest',
+  themeColor: '#3B7FE8',
   icons: {
-    icon: '/favicon.svg',
-    shortcut: '/favicon.svg',
-    apple: '/favicon.svg',
+    icon: [
+      { url: '/favicon.ico' },
+      { url: '/favicon-32x32.png', type: 'image/png', sizes: '32x32' },
+      { url: '/favicon-16x16.png', type: 'image/png', sizes: '16x16' },
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
 };
 
@@ -34,7 +41,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={`${inter.variable} ${playfair.variable}`}>
       <body className={`${inter.variable} ${playfair.variable} font-sans antialiased`}>
-<Providers>{children}</Providers>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );
