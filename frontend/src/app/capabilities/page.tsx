@@ -159,6 +159,20 @@ const PROVIDERS: ProviderSection[] = [
         reversible: false,
         trigger: 'Unattached and no snapshots for 30+ days',
       },
+      {
+        icon: Cloud,
+        name: 'Release Static IP',
+        description: 'Releases unused reserved external IP addresses so you stop paying for idle address reservations.',
+        reversible: false,
+        trigger: 'IP reserved but not attached',
+      },
+      {
+        icon: HardDrive,
+        name: 'Delete Snapshot',
+        description: 'Deletes stale snapshots no longer tied to active restore plans, reducing snapshot storage spend.',
+        reversible: false,
+        trigger: 'Snapshot age and dependency checks pass',
+      },
     ],
   },
   {
@@ -182,6 +196,20 @@ const PROVIDERS: ProviderSection[] = [
         reversible: true,
         trigger: 'CPU < 1% for 14+ consecutive days',
       },
+      {
+        icon: HardDrive,
+        name: 'Delete Managed Disk',
+        description: 'Deletes unattached managed disks after a safety check confirms they are not mounted by any VM.',
+        reversible: false,
+        trigger: 'Unattached for 30+ days',
+      },
+      {
+        icon: Server,
+        name: 'Resize Virtual Machine',
+        description: 'Moves oversized VMs to smaller SKUs based on sustained low usage. Original size is stored for rollback.',
+        reversible: true,
+        trigger: 'Low CPU and memory usage for 14+ days',
+      },
     ],
   },
   {
@@ -204,6 +232,20 @@ const PROVIDERS: ProviderSection[] = [
         description: 'Powers off the droplet gracefully. DigitalOcean still bills for the reserved IP — but compute stops immediately.',
         reversible: true,
         trigger: 'CPU < 1% for 14+ consecutive days',
+      },
+      {
+        icon: HardDrive,
+        name: 'Delete Volume',
+        description: 'Deletes orphaned block storage volumes not attached to any Droplet and not marked for retention.',
+        reversible: false,
+        trigger: 'Detached volume for 30+ days',
+      },
+      {
+        icon: Server,
+        name: 'Resize Droplet',
+        description: 'Rightsizes over-provisioned Droplets to a smaller plan. Flareo stores the previous plan for rollback.',
+        reversible: true,
+        trigger: 'Persistent low utilization',
       },
     ],
   },
@@ -427,7 +469,7 @@ export default function CapabilitiesPage() {
         <FadeUp className="text-center">
           <div className="inline-flex items-center gap-2 bg-white dark:bg-gray-900 border border-stone-200 dark:border-gray-700 rounded-full px-4 py-1.5 text-xs font-semibold text-stone-500 dark:text-gray-400 mb-6">
             <Zap className="h-3.5 w-3.5 text-blue-500" />
-            9 automated actions across 4 cloud providers
+            15 automated actions across 4 cloud providers
           </div>
           <h1 className="text-4xl md:text-5xl font-bold text-stone-900 dark:text-gray-100 leading-tight mb-4">
             Flareo doesn&apos;t just find waste.{' '}

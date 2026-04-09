@@ -1422,6 +1422,8 @@ const PROVIDERS = [
     pills: [
       { label: 'Stop Compute VM', reversible: true, trigger: 'CPU < 1% for 14+ days', desc: 'Stops a GCE instance that has been idle for two weeks. Compute stops billing for vCPUs and memory while the VM is stopped — disk charges still apply.' },
       { label: 'Delete Persistent Disk', reversible: false, trigger: 'Unattached for 30+ days', desc: 'Deletes a GCS persistent disk that has been detached from all VMs for over 30 days. Action is irreversible; a snapshot reference is saved to the audit log.' },
+      { label: 'Release Static IP', reversible: false, trigger: 'Unattached static IP', desc: 'Releases reserved static external IPs that are no longer attached to workloads. Once released, the address may not be recoverable.' },
+      { label: 'Delete Snapshot', reversible: false, trigger: 'Old snapshot with no active dependency', desc: 'Deletes stale compute snapshots that are no longer part of a restore strategy, reducing long-tail storage costs.' },
     ],
   },
   {
@@ -1429,6 +1431,8 @@ const PROVIDERS = [
     pillColor: 'bg-sky-50 border-sky-200 text-sky-700 dark:bg-sky-900/20 dark:border-sky-800 dark:text-sky-300',
     pills: [
       { label: 'Stop Virtual Machine', reversible: true, trigger: 'CPU < 1% for 14+ days', desc: 'Deallocates the Azure VM so compute billing stops entirely. Unlike a guest-OS shutdown, deallocation releases the underlying hardware — you pay only for the disk.' },
+      { label: 'Delete Managed Disk', reversible: false, trigger: 'Unattached for 30+ days', desc: 'Deletes unattached managed disks after attachment checks, preventing orphaned storage spend from accumulating.' },
+      { label: 'Resize Virtual Machine', reversible: true, trigger: 'CPU and memory under target for 14+ days', desc: 'Resizes over-provisioned VMs to a smaller SKU. Original size is recorded so teams can roll back if workload demand changes.' },
     ],
   },
   {
@@ -1436,6 +1440,8 @@ const PROVIDERS = [
     pillColor: 'bg-teal-50 border-teal-200 text-teal-700 dark:bg-teal-900/20 dark:border-teal-800 dark:text-teal-300',
     pills: [
       { label: 'Power Off Droplet', reversible: true, trigger: 'CPU < 1% for 14+ days', desc: 'Powers off the Droplet via the DO API. Note: DigitalOcean still bills for powered-off Droplets (you\'re reserving the slot). Use this as a signal to evaluate deletion.' },
+      { label: 'Delete Volume', reversible: false, trigger: 'Detached for 30+ days', desc: 'Deletes orphaned block volumes that are not attached to any Droplet and are not part of an active backup policy.' },
+      { label: 'Resize Droplet', reversible: true, trigger: 'Persistent low utilization', desc: 'Resizes over-provisioned Droplets down to smaller plans and stores the original size for potential rollback.' },
     ],
   },
 ];
@@ -1458,7 +1464,7 @@ function CapabilitiesTeaser() {
       <div className="relative max-w-4xl mx-auto px-6">
         <div className="text-center mb-12">
           <p className="text-xs font-semibold uppercase tracking-widest text-stone-400 mb-3">What We Automate</p>
-          <h2 className="text-3xl sm:text-4xl font-bold text-stone-900 dark:text-white tracking-tight">9 automated actions. 4 cloud providers.</h2>
+          <h2 className="text-3xl sm:text-4xl font-bold text-stone-900 dark:text-white tracking-tight">15 automated actions. 4 cloud providers.</h2>
           <p className="mt-3 text-stone-500 dark:text-stone-400 text-base">Flareo doesn&apos;t just surface waste — it eliminates it.</p>
         </div>
 
