@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { formatCurrency } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
+import Link from 'next/link';
 import {
   Zap, CheckCircle, XCircle, Clock, AlertTriangle, Play, ChevronDown,
   ChevronRight, RotateCcw, Shield, Flame,
@@ -40,7 +41,11 @@ interface CloudAction {
   rollbackAvailable: boolean;
   rollbackExpiresAt: string | null;
   rolledBackAt: string | null;
-  cloudAccount: { name: string; provider: string };
+  cloudAccount: {
+    name: string;
+    provider: string;
+    permissionLevel: 'READ_ONLY' | 'READ_WRITE';
+  };
   recommendation: { title: string; description: string } | null;
 }
 
@@ -75,6 +80,12 @@ const ACTION_LABEL: Record<string, string> = {
   DELETE_GCS_DISK:       'Delete GCS Persistent Disk',
   STOP_AZURE_VM:         'Stop Azure Virtual Machine',
   STOP_DO_DROPLET:       'Power Off DigitalOcean Droplet',
+  RELEASE_GCP_STATIC_IP: 'Release GCP Static IP',
+  DELETE_GCP_SNAPSHOT:   'Delete GCP Snapshot',
+  DELETE_AZURE_DISK:     'Delete Azure Managed Disk',
+  RESIZE_AZURE_VM:       'Resize Azure Virtual Machine',
+  DELETE_DO_VOLUME:      'Delete DigitalOcean Volume',
+  RESIZE_DO_DROPLET:     'Resize DigitalOcean Droplet',
   DELETE_S3_BUCKET:      'Delete S3 Bucket',
   DOWNSIZE_RDS_INSTANCE: 'Downsize RDS Instance',
 };
@@ -331,6 +342,7 @@ export default function ActionsPage() {
                   const StatusIcon = status.icon;
                   const daily = action.evidence?.dailyWasteRate ?? (Number(action.estimatedSavings) / 30);
                   const evidenceOpen = expandedEvidence.has(action.id);
+                  const isReadOnly = action.cloudAccount.permissionLevel === 'READ_ONLY';
 
                   return (
                     <div key={action.id} className={`rounded-2xl border p-4 shadow-sm ${sev.bg}`}>
@@ -380,12 +392,21 @@ export default function ActionsPage() {
 
                       {/* Actions */}
                       <div className="flex items-center gap-2 mt-3 pt-3 border-t border-stone-100 dark:border-gray-700/50 flex-wrap">
-                        <button
-                          onClick={() => setConfirmAction(action)}
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700"
-                        >
-                          Fix ₹{daily.toFixed(0)}/day now
-                        </button>
+                        {isReadOnly ? (
+                          <Link
+                            href="/settings/cloud-accounts"
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                          >
+                            ⚠️ Needs write permissions
+                          </Link>
+                        ) : (
+                          <button
+                            onClick={() => setConfirmAction(action)}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700"
+                          >
+                            Fix ₹{daily.toFixed(0)}/day now
+                          </button>
+                        )}
                         <button
                           onClick={() => ignoreMutation.mutate(action.id)}
                           className="px-3 py-1.5 rounded-lg text-xs text-stone-600 dark:text-gray-400 hover:bg-stone-100 dark:hover:bg-gray-800 border border-stone-200 dark:border-gray-700"

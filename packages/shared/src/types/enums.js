@@ -89,13 +89,19 @@ var CloudActionType;
 (function (CloudActionType) {
     CloudActionType["STOP_EC2_INSTANCE"] = "STOP_EC2_INSTANCE";
     CloudActionType["RELEASE_ELASTIC_IP"] = "RELEASE_ELASTIC_IP";
-    CloudActionType["STOP_GCP_COMPUTE"] = "STOP_GCP_COMPUTE";
     CloudActionType["DELETE_EBS_VOLUME"] = "DELETE_EBS_VOLUME";
-    CloudActionType["DELETE_GCS_DISK"] = "DELETE_GCS_DISK";
-    CloudActionType["STOP_AZURE_VM"] = "STOP_AZURE_VM";
-    CloudActionType["STOP_DO_DROPLET"] = "STOP_DO_DROPLET";
     CloudActionType["DELETE_S3_BUCKET"] = "DELETE_S3_BUCKET";
     CloudActionType["DOWNSIZE_RDS_INSTANCE"] = "DOWNSIZE_RDS_INSTANCE";
+    CloudActionType["STOP_GCP_COMPUTE"] = "STOP_GCP_COMPUTE";
+    CloudActionType["DELETE_GCS_DISK"] = "DELETE_GCS_DISK";
+    CloudActionType["RELEASE_GCP_STATIC_IP"] = "RELEASE_GCP_STATIC_IP";
+    CloudActionType["DELETE_GCP_SNAPSHOT"] = "DELETE_GCP_SNAPSHOT";
+    CloudActionType["STOP_AZURE_VM"] = "STOP_AZURE_VM";
+    CloudActionType["DELETE_AZURE_DISK"] = "DELETE_AZURE_DISK";
+    CloudActionType["RESIZE_AZURE_VM"] = "RESIZE_AZURE_VM";
+    CloudActionType["STOP_DO_DROPLET"] = "STOP_DO_DROPLET";
+    CloudActionType["DELETE_DO_VOLUME"] = "DELETE_DO_VOLUME";
+    CloudActionType["RESIZE_DO_DROPLET"] = "RESIZE_DO_DROPLET";
 })(CloudActionType || (exports.CloudActionType = CloudActionType = {}));
 var CloudActionStatus;
 (function (CloudActionStatus) {

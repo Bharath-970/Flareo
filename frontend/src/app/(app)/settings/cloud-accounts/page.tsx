@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { format } from 'date-fns';
-import { Plus, CheckCircle, XCircle, Clock, Trash2, Cloud, AlertCircle, RefreshCw, X, Loader2 } from 'lucide-react';
+import { Plus, CheckCircle, XCircle, Clock, Trash2, Cloud, AlertCircle, RefreshCw, X, Loader2, Copy } from 'lucide-react';
 import Link from 'next/link';
 
 interface CloudAccount {
@@ -12,6 +12,8 @@ interface CloudAccount {
   name: string;
   provider: string;
   accountId: string | null;
+  connectionType: 'keys' | 'role' | 'oauth';
+  permissionLevel: 'READ_ONLY' | 'READ_WRITE';
   status: string;
   lastSyncAt: string | null;
   _count: { costRecords: number };
@@ -45,6 +47,32 @@ const PROVIDER_FIELDS: Record<string, { label: string; key: string; type?: strin
   ],
 };
 
+const IAM_POLICY_JSON = `{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ec2:StopInstances",
+        "ec2:StartInstances",
+        "ec2:TerminateInstances",
+        "ec2:DeleteVolume",
+        "ec2:ReleaseAddress",
+        "ec2:ModifyInstanceAttribute",
+        "s3:DeleteObject",
+        "s3:DeleteBucket",
+        "s3:ListBucket",
+        "s3:GetBucketVersioning",
+        "s3:PutBucketVersioning",
+        "rds:StopDBInstance",
+        "rds:StartDBInstance",
+        "rds:ModifyDBInstance"
+      ],
+      "Resource": "*"
+    }
+  ]
+}`;
+
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { icon: React.ReactNode; label: string; cls: string }> = {
     ACTIVE:               { icon: <CheckCircle className="h-3.5 w-3.5" />, label: 'Active',       cls: 'text-emerald-600 bg-emerald-50' },
@@ -57,6 +85,116 @@ function StatusBadge({ status }: { status: string }) {
     <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${s.cls}`}>
       {s.icon}{s.label}
     </span>
+  );
+}
+
+function PermissionLevelBadge({ level }: { level: CloudAccount['permissionLevel'] }) {
+  if (level === 'READ_WRITE') {
+    return (
+      <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full text-emerald-700 bg-emerald-50 border border-emerald-200">
+        Read & write
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full text-amber-700 bg-amber-50 border border-amber-200">
+      Read-only
+    </span>
+  );
+}
+
+function UpgradePermissionsModal({ account, onClose }: { account: CloudAccount; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [copied, setCopied] = useState(false);
+
+  const upgradeMutation = useMutation({
+    mutationFn: () => api.post(`/cloud-accounts/${account.id}/upgrade-permissions`),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['cloud-accounts'] });
+      onClose();
+    },
+  });
+
+  const copyPolicy = async () => {
+    await navigator.clipboard.writeText(IAM_POLICY_JSON);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm" />
+      <div
+        className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="font-semibold text-stone-900">Enable write permissions</h3>
+            <p className="text-xs text-stone-500 mt-0.5">{account.name} · Amazon AWS IAM Role</p>
+          </div>
+          <button onClick={onClose} className="p-1.5 rounded-lg text-stone-400 hover:text-stone-600 hover:bg-stone-100 transition-colors">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-4">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+            <p className="text-sm font-medium text-amber-800">Your account is currently read-only.</p>
+            <p className="text-xs text-amber-700 mt-1">
+              To let Flareo execute actions, attach this inline policy to the IAM role you connected.
+            </p>
+          </div>
+
+          <ol className="space-y-2 text-sm text-stone-700 list-decimal pl-5">
+            <li>Open AWS Console and go to IAM.</li>
+            <li>Open Roles and select the role used for this cloud account.</li>
+            <li>Go to Add permissions → Create inline policy.</li>
+            <li>Paste the JSON below and save the policy.</li>
+            <li>Return here and click Verify & enable.</li>
+          </ol>
+
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-xs font-semibold text-stone-500 uppercase tracking-wide">IAM Policy JSON</p>
+              <button
+                onClick={copyPolicy}
+                className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+            <pre className="bg-stone-900 text-green-400 text-xs rounded-xl p-4 overflow-x-auto whitespace-pre-wrap break-all">
+              {IAM_POLICY_JSON}
+            </pre>
+          </div>
+
+          {upgradeMutation.isError && (
+            <p className="text-xs text-red-600">
+              Verification failed. Confirm the inline policy is attached, then retry.
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2">
+            <button
+              onClick={onClose}
+              className="px-4 py-2.5 text-sm font-medium text-stone-600 bg-stone-100 hover:bg-stone-200 rounded-xl transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => upgradeMutation.mutate()}
+              disabled={upgradeMutation.isPending}
+              className="px-4 py-2.5 text-sm font-semibold bg-stone-900 text-white rounded-xl hover:bg-stone-700 transition-colors disabled:opacity-50 inline-flex items-center gap-2"
+            >
+              {upgradeMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              Verify & enable
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -135,6 +273,7 @@ function RotateModal({ account, onClose }: { account: CloudAccount; onClose: () 
 export default function SettingsCloudAccountsPage() {
   const queryClient = useQueryClient();
   const [rotatingAccount, setRotatingAccount] = useState<CloudAccount | null>(null);
+  const [upgradingAccount, setUpgradingAccount] = useState<CloudAccount | null>(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['cloud-accounts'],
@@ -201,6 +340,8 @@ export default function SettingsCloudAccountsPage() {
         <div className="space-y-3">
           {data.map((account) => {
             const meta = PROVIDER_META[account.provider] ?? { label: account.provider, color: 'bg-stone-50 text-stone-700 border-stone-200', dot: '#888' };
+            const isAwsRole = account.provider === 'AWS' && account.connectionType === 'role';
+            const needsUpgrade = isAwsRole && account.permissionLevel === 'READ_ONLY';
             return (
               <div key={account.id} className="bg-white border border-stone-200 rounded-2xl p-5 flex items-center gap-4">
                 <div className="h-10 w-10 rounded-xl bg-stone-100 flex items-center justify-center flex-shrink-0">
@@ -212,6 +353,7 @@ export default function SettingsCloudAccountsPage() {
                     <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${meta.color}`}>
                       {meta.label}
                     </span>
+                    {isAwsRole && <PermissionLevelBadge level={account.permissionLevel} />}
                   </div>
                   <div className="flex items-center gap-3 text-xs text-stone-400">
                     {account.accountId && <span className="font-mono">{account.accountId}</span>}
@@ -220,6 +362,14 @@ export default function SettingsCloudAccountsPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
+                  {needsUpgrade && (
+                    <button
+                      onClick={() => setUpgradingAccount(account)}
+                      className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors"
+                    >
+                      Enable actions
+                    </button>
+                  )}
                   <StatusBadge status={account.status} />
                   <button
                     onClick={() => setRotatingAccount(account)}
@@ -247,6 +397,9 @@ export default function SettingsCloudAccountsPage() {
 
       {rotatingAccount && (
         <RotateModal account={rotatingAccount} onClose={() => setRotatingAccount(null)} />
+      )}
+      {upgradingAccount && (
+        <UpgradePermissionsModal account={upgradingAccount} onClose={() => setUpgradingAccount(null)} />
       )}
     </div>
   );

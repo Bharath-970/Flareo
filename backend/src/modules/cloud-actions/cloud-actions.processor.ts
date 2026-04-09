@@ -7,6 +7,7 @@ import { AwsActionsProvider } from './providers/aws-actions.provider';
 import { GcpActionsProvider } from './providers/gcp-actions.provider';
 import { AzureActionsProvider } from './providers/azure-actions.provider';
 import { DoActionsProvider } from './providers/do-actions.provider';
+import { AwsProvider } from '../cloud-accounts/providers/aws.provider'; // Import AwsProvider
 import { CloudProvider, NotificationType, CloudActionType } from '@flareo/shared';
 
 interface ActionJobData {
@@ -23,14 +24,20 @@ export class CloudActionsProcessor {
     private readonly cloudAccountsService: CloudAccountsService,
     private readonly awsActions: AwsActionsProvider,
     private readonly gcpActions: GcpActionsProvider,
+    private readonly awsProvider: AwsProvider, // Inject AwsProvider
     private readonly azureActions: AzureActionsProvider,
     private readonly doActions: DoActionsProvider,
-  ) {}
+  ) { }
 
   @Process({ concurrency: 2 })
   async processAction(job: Job<ActionJobData>): Promise<void> {
     const { actionId, isRollback = false } = job.data;
     const action = await this.service.findById(actionId);
+
+    // READ_ONLY guard
+    if (action.cloudAccount.permissionLevel === 'READ_ONLY') {
+      throw new Error('This cloud account has read-only permissions. Upgrade permissions in Settings → Cloud Accounts.');
+    }
 
     this.logger.log(`${isRollback ? 'Rolling back' : 'Executing'} action ${actionId}: ${action.type} on ${action.resourceId}`);
 
@@ -49,9 +56,9 @@ export class CloudActionsProcessor {
       } else if (action.cloudAccount.provider === CloudProvider.GCP) {
         await this.executeGcpAction(action.type as CloudActionType, credentials, action.resourceId, region, action.metadata as Record<string, string> | null, isRollback);
       } else if (action.cloudAccount.provider === CloudProvider.AZURE) {
-        await this.executeAzureAction(action.type as CloudActionType, credentials, action.resourceId, isRollback);
+        await this.executeAzureAction(action.type as CloudActionType, credentials, action.resourceId, action.metadata as Record<string, string> | null, isRollback);
       } else if (action.cloudAccount.provider === CloudProvider.DIGITALOCEAN) {
-        await this.executeDoAction(action.type as CloudActionType, credentials, action.resourceId, isRollback);
+        await this.executeDoAction(action.type as CloudActionType, credentials, action.resourceId, action.metadata as Record<string, string> | null, isRollback);
       }
 
       if (!isRollback) {
@@ -106,11 +113,16 @@ export class CloudActionsProcessor {
     isRollback: boolean,
   ): Promise<void> {
     const creds = {
-      accessKeyId: credentials['accessKeyId']!,
-      secretAccessKey: credentials['secretAccessKey']!,
-      sessionToken: credentials['sessionToken'],
+      accessKeyId: credentials['accessKeyId'] ?? '',
+      secretAccessKey: credentials['secretAccessKey'] ?? '',
+      sessionToken: credentials['sessionToken'] ?? undefined,
     };
 
+    // Resolve IAM role → temporary credentials
+    if (credentials['roleArn']) {
+      const temp = await this.awsProvider.getCredentialsFromRole(credentials['roleArn'], credentials['externalId'] ?? '');
+      Object.assign(creds, { accessKeyId: temp.accessKeyId!, secretAccessKey: temp.secretAccessKey!, sessionToken: temp.sessionToken });
+    }
     if (isRollback) {
       switch (type) {
         case CloudActionType.STOP_EC2_INSTANCE:
@@ -168,6 +180,9 @@ export class CloudActionsProcessor {
         await this.gcpActions.startComputeInstance(creds, resourceId, zone);
         return;
       }
+      // Rollback for GCP actions (e.g., re-create disk, re-assign IP, restore snapshot)
+      // These are generally irreversible or require complex re-creation logic,
+      // so for now, we'll throw an error if a rollback is attempted for them.
       throw new Error(`Rollback not supported for GCP action type: ${type}`);
     }
 
@@ -180,6 +195,14 @@ export class CloudActionsProcessor {
         await this.gcpActions.deleteComputeDisk(creds, resourceId, diskZone);
         break;
       }
+      case CloudActionType.RELEASE_GCP_STATIC_IP: {
+        const region = metadata?.['region'] ?? zone;
+        await this.gcpActions.releaseStaticIp(creds, resourceId, region);
+        break;
+      }
+      case CloudActionType.DELETE_GCP_SNAPSHOT:
+        await this.gcpActions.deleteSnapshot(creds, resourceId);
+        break;
       default:
         throw new Error(`Unsupported GCP action type: ${type}`);
     }
@@ -189,6 +212,7 @@ export class CloudActionsProcessor {
     type: CloudActionType,
     credentials: Record<string, string>,
     resourceId: string,
+    metadata: Record<string, string> | null,
     isRollback: boolean,
   ): Promise<void> {
     const creds = {
@@ -199,17 +223,37 @@ export class CloudActionsProcessor {
     };
 
     if (isRollback) {
-      if (type === CloudActionType.STOP_AZURE_VM) {
-        await this.azureActions.startVm(creds, resourceId);
-        return;
+      switch (type) {
+        case CloudActionType.STOP_AZURE_VM:
+          await this.azureActions.startVm(creds, resourceId);
+          return;
+        case CloudActionType.RESIZE_AZURE_VM: {
+          // For resize rollback, we need the original size from metadata
+          // This assumes the metadata contains 'originalSize' when the action was created
+          // The frontend should ensure this metadata is passed when creating the action
+          const originalSize = metadata?.['originalSize'];
+          if (!originalSize) throw new Error('Missing originalSize in metadata for RESIZE_AZURE_VM rollback');
+          await this.azureActions.resizeVm(creds, resourceId, originalSize);
+          return;
+        }
+        default:
+          throw new Error(`Rollback not supported for Azure action type: ${type}`);
       }
-      throw new Error(`Rollback not supported for Azure action type: ${type}`);
     }
 
     switch (type) {
       case CloudActionType.STOP_AZURE_VM:
         await this.azureActions.stopVm(creds, resourceId);
         break;
+      case CloudActionType.DELETE_AZURE_DISK:
+        await this.azureActions.deleteUnattachedDisk(creds, resourceId);
+        break;
+      case CloudActionType.RESIZE_AZURE_VM: {
+        const targetSize = metadata?.['targetSize'];
+        if (!targetSize) throw new Error('Missing targetSize in metadata for RESIZE_AZURE_VM');
+        await this.azureActions.resizeVm(creds, resourceId, targetSize);
+        break;
+      }
       default:
         throw new Error(`Unsupported Azure action type: ${type}`);
     }
@@ -219,22 +263,40 @@ export class CloudActionsProcessor {
     type: CloudActionType,
     credentials: Record<string, string>,
     resourceId: string,
+    metadata: Record<string, string> | null,
     isRollback: boolean,
   ): Promise<void> {
     const creds = { apiToken: credentials['apiToken']! };
 
     if (isRollback) {
-      if (type === CloudActionType.STOP_DO_DROPLET) {
-        await this.doActions.powerOnDroplet(creds, resourceId);
-        return;
+      switch (type) {
+        case CloudActionType.STOP_DO_DROPLET:
+          await this.doActions.powerOnDroplet(creds, resourceId);
+          return;
+        case CloudActionType.RESIZE_DO_DROPLET: {
+          const originalSize = metadata?.['originalSize'];
+          if (!originalSize) throw new Error('Missing originalSize in metadata for RESIZE_DO_DROPLET rollback');
+          await this.doActions.revertDropletResize(creds, resourceId, originalSize);
+          return;
+        }
+        default:
+          throw new Error(`Rollback not supported for DO action type: ${type}`);
       }
-      throw new Error(`Rollback not supported for DO action type: ${type}`);
     }
 
     switch (type) {
       case CloudActionType.STOP_DO_DROPLET:
         await this.doActions.powerOffDroplet(creds, resourceId);
         break;
+      case CloudActionType.DELETE_DO_VOLUME:
+        await this.doActions.deleteVolume(creds, resourceId);
+        break;
+      case CloudActionType.RESIZE_DO_DROPLET: {
+        const targetSize = metadata?.['targetSize'];
+        if (!targetSize) throw new Error('Missing targetSize in metadata for RESIZE_DO_DROPLET');
+        await this.doActions.resizeDroplet(creds, resourceId, targetSize);
+        break;
+      }
       default:
         throw new Error(`Unsupported DigitalOcean action type: ${type}`);
     }

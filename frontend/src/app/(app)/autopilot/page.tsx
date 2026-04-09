@@ -25,6 +25,11 @@ interface ProtectedResource {
   protectedAt: string;
 }
 
+interface CloudAccount {
+  id: string;
+  permissionLevel: 'READ_ONLY' | 'READ_WRITE';
+}
+
 const MODES = [
   {
     key: 'DISABLED',
@@ -106,6 +111,12 @@ export default function AutopilotPage() {
     queryFn: () => api.get('/cloud-actions/protected-resources').then((r) => r.data.data),
   });
 
+  const { data: cloudAccounts = [] } = useQuery<CloudAccount[]>({
+    queryKey: ['cloud-accounts', orgId],
+    queryFn: () => api.get('/cloud-accounts').then((r) => r.data.data),
+    enabled: !!orgId,
+  });
+
   // Optimistic update — instant UI, revert on error
   const updateMutation = useMutation({
     mutationFn: (patch: Partial<Pick<AutopilotSettings, 'autoApproveMode' | 'autopilotDailyLimit'>>) =>
@@ -151,6 +162,9 @@ export default function AutopilotPage() {
   const currentMode = settings.autoApproveMode;
   const isPaused = !!settings.autopilotPausedAt;
   const modeExplanation = MODE_EXPLANATION[currentMode];
+  const readOnlyAccounts = cloudAccounts.filter((a) => a.permissionLevel === 'READ_ONLY').length;
+  const hasReadOnlyAccounts = readOnlyAccounts > 0;
+  const allReadOnlyAccounts = cloudAccounts.length > 0 && readOnlyAccounts === cloudAccounts.length;
 
   return (
     <div className="max-w-2xl space-y-8 py-2">
@@ -163,6 +177,15 @@ export default function AutopilotPage() {
           Let Flareo automatically fix waste on your behalf — with full control.
         </p>
       </div>
+
+      {hasReadOnlyAccounts && (
+        <div className="flex items-start gap-3 px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+          <AlertTriangle className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
+          <p className="text-sm text-amber-800 dark:text-amber-300">
+            {readOnlyAccounts} connected account{readOnlyAccounts > 1 ? 's are' : ' is'} read-only. Autopilot can only execute actions on accounts with write permissions.
+          </p>
+        </div>
+      )}
 
       {/* Trust track record */}
       {settings.executedActionsCount > 0 && (
@@ -192,12 +215,19 @@ export default function AutopilotPage() {
         <div className="grid grid-cols-1 gap-2">
           {MODES.map(({ key, label, desc, icon: Icon, color, activeColor, iconColor }) => {
             const isActive = currentMode === key;
+            const disabledByPermissions = key !== 'DISABLED' && allReadOnlyAccounts;
             return (
               <button
                 key={key}
-                onClick={() => updateMutation.mutate({ autoApproveMode: key })}
+                onClick={() => {
+                  if (!disabledByPermissions) updateMutation.mutate({ autoApproveMode: key });
+                }}
+                disabled={disabledByPermissions}
+                title={disabledByPermissions ? 'Enable write permissions on at least one cloud account to use Autopilot modes.' : undefined}
                 className={`flex items-start gap-4 p-4 rounded-xl border-2 text-left transition-all ${
                   isActive ? activeColor : `${color} hover:border-stone-300 dark:hover:border-gray-600`
+                } ${
+                  disabledByPermissions ? 'opacity-50 cursor-not-allowed' : ''
                 }`}
               >
                 <div className={`mt-0.5 flex-shrink-0 ${iconColor}`}>

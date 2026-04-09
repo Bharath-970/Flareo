@@ -4,6 +4,8 @@ import {
   GetCostAndUsageCommand,
   Granularity,
 } from '@aws-sdk/client-cost-explorer';
+import { EC2Client, StopInstancesCommand } from '@aws-sdk/client-ec2';
+
 import { STSClient, GetCallerIdentityCommand, AssumeRoleCommand } from '@aws-sdk/client-sts';
 import { format } from 'date-fns';
 import {
@@ -95,6 +97,20 @@ export class AwsProvider implements ICloudProvider {
     };
   }
 
+  async verifyWritePermissions(credentials: CloudProviderCredentials): Promise<boolean> {
+    const ec2 = new EC2Client({
+      region: credentials.region ?? 'us-east-1', // EC2 client needs a region
+      credentials: this.getAwsCredentials(credentials),
+      requestHandler: { requestTimeout: 10000 },
+    });
+    try {
+      // Attempt a dry run of a StopInstances command
+      await ec2.send(new StopInstancesCommand({ InstanceIds: ['i-0000000000000000'], DryRun: true }));
+      return false; // Should not reach here if DryRun works as expected
+    } catch (err: any) {
+      return err.name === 'DryRunOperation'; // If DryRunOperation error, it means the user has permission
+    }
+  }
   async verifyCredentials(credentials: CloudProviderCredentials): Promise<boolean> {
     // IAM Role path
     if (credentials.roleArn) {

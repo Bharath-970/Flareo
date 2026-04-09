@@ -63,4 +63,31 @@ export class GcpActionsProvider {
     });
     this.logger.log(`GCP disk ${diskName} deleted in zone ${zone}`);
   }
+
+  async releaseStaticIp(
+    credentials: GcpCredentials,
+    addressName: string,
+    region: string,
+  ): Promise<void> {
+    const token = await this.getAccessToken(credentials);
+    const url = `https://compute.googleapis.com/compute/v1/projects/${credentials.projectId}/regions/${region}/addresses/${addressName}`;
+    await axios.delete(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      timeout: 30000,
+    });
+    this.logger.log(`GCP static IP ${addressName} released in region ${region}`);
+  }
+
+  async deleteSnapshot(
+    credentials: GcpCredentials,
+    snapshotName: string,
+  ): Promise<void> {
+    const token = await this.getAccessToken(credentials);
+    const url = `https://compute.googleapis.com/compute/v1/projects/${credentials.projectId}/global/snapshots/${snapshotName}`;
+    await axios.delete(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      timeout: 30000,
+    });
+    this.logger.log(`GCP snapshot ${snapshotName} deleted`);
+  }
 }

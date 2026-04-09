@@ -27,7 +27,7 @@ export class CloudAccountsService {
     private readonly azureProvider: AzureProvider,
     private readonly doProvider: DigitalOceanProvider,
     private readonly oauthService: OAuthService,
-  ) {}
+  ) { }
 
   async create(organizationId: string, dto: CreateCloudAccountDto) {
     // Check subscription limit
@@ -196,6 +196,7 @@ export class CloudAccountsService {
         name: true,
         accountId: true,
         connectionType: true,
+        permissionLevel: true,
         status: true,
         lastSyncAt: true,
         lastSyncError: true,
@@ -219,6 +220,7 @@ export class CloudAccountsService {
         name: true,
         accountId: true,
         connectionType: true,
+        permissionLevel: true,
         status: true,
         lastSyncAt: true,
         lastSyncError: true,
@@ -269,6 +271,36 @@ export class CloudAccountsService {
     return { success: true };
   }
 
+  async upgradePermissions(accountId: string, organizationId: string): Promise<void> {
+    const account = await this.prisma.cloudAccount.findFirst({
+      where: { id: accountId, organizationId, isActive: true },
+      select: {
+        id: true,
+        provider: true,
+        connectionType: true,
+        encryptedCreds: true,
+        credIv: true,
+        externalId: true,
+      },
+    });
+
+    if (!account) throw new NotFoundException('Cloud account not found');
+    if (account.provider !== CloudProvider.AWS || account.connectionType !== 'role') {
+      throw new BadRequestException('Permission upgrade is only supported for AWS IAM Role accounts.');
+    }
+
+    const creds = decryptJson<CloudProviderCredentials>(account.encryptedCreds, account.credIv);
+    const resolvedCreds = await this.awsProvider.getCredentialsFromRole(creds.roleArn!, account.externalId ?? '');
+
+    const hasWritePermissions = await this.awsProvider.verifyWritePermissions(resolvedCreds);
+    if (!hasWritePermissions) {
+      throw new BadRequestException('Write policy not detected. Add the inline policy to your IAM role and try again.');
+    }
+
+    await this.prisma.cloudAccount.update({ where: { id: accountId }, data: { permissionLevel: 'READ_WRITE' } });
+    this.logger.log(`Cloud account ${accountId} permission level upgraded to READ_WRITE.`);
+  }
+
   async delete(id: string, organizationId: string): Promise<void> {
     const account = await this.prisma.cloudAccount.findFirst({
       where: { id, organizationId },
@@ -302,6 +334,7 @@ export class CloudAccountsService {
         externalId: true,
         tokenExpiresAt: true,
         provider: true,
+        permissionLevel: true, // Include permissionLevel for potential checks
       },
     });
 

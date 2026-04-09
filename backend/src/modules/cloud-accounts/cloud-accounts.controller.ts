@@ -32,7 +32,7 @@ export class CloudAccountsController {
     private readonly cloudAccountsService: CloudAccountsService,
     private readonly oauthService: OAuthService,
     private readonly auditLog: AuditLogService,
-  ) {}
+  ) { }
 
   @Post()
   @Roles(Role.ADMIN, Role.FINANCE)
@@ -105,6 +105,26 @@ export class CloudAccountsController {
       resourceId: id,
       ipAddress: req.ip,
     });
+  }
+
+  @Post(':id/upgrade-permissions')
+  @Roles(Role.ADMIN, Role.FINANCE)
+  @HttpCode(HttpStatus.OK)
+  async upgradePermissions(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtUser, // Using CurrentUser to get organizationId
+    @Req() req: Request,
+  ) {
+    await this.cloudAccountsService.upgradePermissions(id, user.organizationId);
+    await this.auditLog.log({
+      organizationId: user.organizationId,
+      userId: user.sub,
+      action: 'cloud_account.upgrade_permissions',
+      resourceType: 'CloudAccount',
+      resourceId: id,
+      ipAddress: req.ip,
+    });
+    return { success: true };
   }
 
   // ─── AWS IAM Role Setup ─────────────────────────────────────────────────────

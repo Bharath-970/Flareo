@@ -31,4 +31,32 @@ export class DoActionsProvider {
     );
     this.logger.log(`DigitalOcean droplet ${dropletId} power_on initiated (rollback)`);
   }
+
+  async deleteVolume(credentials: DoCredentials, volumeId: string): Promise<void> {
+    await axios.delete(
+      `${this.baseUrl}/volumes/${volumeId}`,
+      { headers: this.headers(credentials.apiToken), timeout: 30000 },
+    );
+    this.logger.log(`DigitalOcean volume ${volumeId} deleted`);
+  }
+
+  async resizeDroplet(credentials: DoCredentials, dropletId: string, targetSize: string): Promise<void> {
+    // Droplet must be powered off before resizing
+    await this.powerOffDroplet(credentials, dropletId);
+    await axios.post(
+      `${this.baseUrl}/droplets/${dropletId}/actions`,
+      { type: 'resize', size: targetSize, disk: false },
+      { headers: this.headers(credentials.apiToken), timeout: 30000 },
+    );
+    this.logger.log(`DigitalOcean droplet ${dropletId} resize to ${targetSize} initiated`);
+  }
+
+  async revertDropletResize(credentials: DoCredentials, dropletId: string, originalSize: string): Promise<void> {
+    await axios.post(
+      `${this.baseUrl}/droplets/${dropletId}/actions`,
+      { type: 'resize', size: originalSize, disk: false },
+      { headers: this.headers(credentials.apiToken), timeout: 30000 },
+    );
+    this.logger.log(`DigitalOcean droplet ${dropletId} resize reverted to ${originalSize} (rollback)`);
+  }
 }

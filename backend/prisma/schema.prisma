@@ -102,6 +102,12 @@ enum CloudActionType {
   DELETE_GCS_DISK
   STOP_AZURE_VM
   STOP_DO_DROPLET
+  RELEASE_GCP_STATIC_IP
+  DELETE_GCP_SNAPSHOT
+  DELETE_AZURE_DISK
+  RESIZE_AZURE_VM
+  DELETE_DO_VOLUME
+  RESIZE_DO_DROPLET
   DELETE_S3_BUCKET
   DOWNSIZE_RDS_INSTANCE
 }
@@ -230,6 +236,7 @@ model CloudAccount {
   encryptedCreds  String        @map("encrypted_creds")
   credIv          String        @map("cred_iv")
   connectionType  String        @default("keys") @map("connection_type") // "keys" | "role" | "oauth"
+  permissionLevel String        @default("READ_ONLY") // "READ_ONLY" | "READ_WRITE"
   externalId      String?       @map("external_id")                       // AWS IAM Role external ID
   tokenExpiresAt  DateTime?     @map("token_expires_at")                  // OAuth token expiry
   status          AccountStatus @default(PENDING_VERIFICATION)

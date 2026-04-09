@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
-import { CloudActionStatus, CloudActionType, NotificationType } from '@flareo/shared';
+import { CloudActionStatus, CloudActionType, CloudProvider, NotificationType } from '@flareo/shared';
 import Decimal from 'decimal.js';
 import { addDays, addHours } from 'date-fns';
 import { Recommendation } from '@prisma/client';
@@ -40,7 +40,7 @@ export class CloudActionsService {
     private readonly redis: RedisService,
     private readonly eventEmitter: EventEmitter2,
     @InjectQueue(CLOUD_ACTIONS_QUEUE) private readonly queue: Queue,
-  ) {}
+  ) { }
 
   // ── Event listener ──────────────────────────────────────────────────────────
   @OnEvent('recommendation.idle.created')
@@ -51,7 +51,13 @@ export class CloudActionsService {
   async createPendingActionsForRecommendation(rec: Recommendation): Promise<void> {
     if (!rec.resourceId) return;
 
-    const actionType = this.mapToActionType(rec);
+    const account = await this.prisma.cloudAccount.findUnique({
+      where: { id: rec.cloudAccountId },
+      select: { organizationId: true, provider: true },
+    });
+    if (!account) return;
+
+    const actionType = this.mapToActionType(rec, account.provider as CloudProvider);
     if (!actionType) return;
 
     // Skip if action already pending/approved for this resource
@@ -63,12 +69,6 @@ export class CloudActionsService {
       },
     });
     if (existing) return;
-
-    const account = await this.prisma.cloudAccount.findUnique({
-      where: { id: rec.cloudAccountId },
-      select: { organizationId: true, provider: true },
-    });
-    if (!account) return;
 
     // Rail 1: Check if this resource is protected
     const isProtected = await this.isProtectedResource(account.organizationId, rec.resourceId);
@@ -163,7 +163,7 @@ export class CloudActionsService {
           : { status: { in: [CloudActionStatus.PENDING, CloudActionStatus.APPROVED, CloudActionStatus.EXECUTING, CloudActionStatus.EXECUTED, CloudActionStatus.FAILED] } }),
       },
       include: {
-        cloudAccount: { select: { name: true, provider: true } },
+        cloudAccount: { select: { name: true, provider: true, permissionLevel: true } },
         recommendation: { select: { title: true, description: true } },
       },
       orderBy: [
@@ -458,7 +458,7 @@ export class CloudActionsService {
   async findById(id: string) {
     const action = await this.prisma.cloudAction.findUnique({
       where: { id },
-      include: { cloudAccount: { select: { provider: true, organizationId: true } } },
+      include: { cloudAccount: { select: { provider: true, organizationId: true, permissionLevel: true } } },
     });
     if (!action) throw new NotFoundException('Action not found');
     return action;
@@ -586,17 +586,23 @@ export class CloudActionsService {
     return action;
   }
 
-  private mapToActionType(rec: Recommendation): CloudActionType | null {
+  private mapToActionType(rec: Recommendation, provider: CloudProvider): CloudActionType | null {
     const title = rec.title.toLowerCase();
     const rt = (rec.resourceType ?? '').toLowerCase();
     if (title.includes('elastic ip') || rt.includes('elastic ip')) return CloudActionType.RELEASE_ELASTIC_IP;
     if (title.includes('ebs') || rt.includes('ebs') || rt.includes('volume')) return CloudActionType.DELETE_EBS_VOLUME;
     if (title.includes('s3') || rt.includes('s3') || rt.includes('bucket')) return CloudActionType.DELETE_S3_BUCKET;
     if (title.includes('rds') || rt.includes('rds') || rt.includes('database')) return CloudActionType.DOWNSIZE_RDS_INSTANCE;
-    if (title.includes('gcs disk') || rt.includes('gcs disk') || rt.includes('persistent disk')) return CloudActionType.DELETE_GCS_DISK;
-    if (title.includes('gcp') || title.includes('compute engine') || rt.includes('gce')) return CloudActionType.STOP_GCP_COMPUTE;
-    if (title.includes('azure') || rt.includes('azure') || rt.includes('virtual machine')) return CloudActionType.STOP_AZURE_VM;
-    if (title.includes('droplet') || rt.includes('droplet')) return CloudActionType.STOP_DO_DROPLET;
+    if ((title.includes('gcs disk') || rt.includes('gcs disk') || rt.includes('persistent disk')) && provider === CloudProvider.GCP) return CloudActionType.DELETE_GCS_DISK;
+    if ((title.includes('gcp') || title.includes('compute engine') || rt.includes('gce')) && provider === CloudProvider.GCP) return CloudActionType.STOP_GCP_COMPUTE;
+    if ((title.includes('static ip') || rt.includes('static ip')) && provider === CloudProvider.GCP) return CloudActionType.RELEASE_GCP_STATIC_IP;
+    if ((title.includes('snapshot') || rt.includes('snapshot')) && provider === CloudProvider.GCP) return CloudActionType.DELETE_GCP_SNAPSHOT;
+    if ((title.includes('azure') || rt.includes('azure') || rt.includes('virtual machine')) && provider === CloudProvider.AZURE) return CloudActionType.STOP_AZURE_VM;
+    if ((title.includes('managed disk') || rt.includes('managed disk')) && provider === CloudProvider.AZURE) return CloudActionType.DELETE_AZURE_DISK;
+    if ((title.includes('resize vm') || rt.includes('resize vm')) && provider === CloudProvider.AZURE) return CloudActionType.RESIZE_AZURE_VM;
+    if ((title.includes('droplet') || rt.includes('droplet')) && provider === CloudProvider.DIGITALOCEAN) return CloudActionType.STOP_DO_DROPLET;
+    if ((title.includes('volume') || rt.includes('volume')) && provider === CloudProvider.DIGITALOCEAN) return CloudActionType.DELETE_DO_VOLUME;
+    if ((title.includes('resize droplet') || rt.includes('resize droplet')) && provider === CloudProvider.DIGITALOCEAN) return CloudActionType.RESIZE_DO_DROPLET;
     if (title.includes('ec2') || rt.includes('ec2') || rt.includes('instance')) return CloudActionType.STOP_EC2_INSTANCE;
     return null;
   }
