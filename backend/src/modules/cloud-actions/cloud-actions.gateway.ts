@@ -14,10 +14,6 @@ import { JwtPayload } from '../auth/types/jwt-payload.type';
 @WebSocketGateway({
   path: '/api/socket.io',
   transports: ['websocket', 'polling'],
-  cors: {
-    origin: true, // allow all origins to avoid CORS issues in production
-    credentials: true,
-  },
 })
 @Injectable()
 export class CloudActionsGateway implements OnGatewayConnection, OnGatewayDisconnect {
@@ -27,7 +23,7 @@ export class CloudActionsGateway implements OnGatewayConnection, OnGatewayDiscon
   constructor(
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
-  ) {}
+  ) { }
 
   async handleConnection(client: Socket): Promise<void> {
     try {

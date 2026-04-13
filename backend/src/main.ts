@@ -24,6 +24,7 @@ import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
+import { SocketIoAdapter } from './common/adapters/socket-io.adapter';
 import { SanitizationPipe } from './common/pipes/sanitization.pipe';
 
 async function bootstrap(): Promise<void> {
@@ -84,6 +85,9 @@ async function bootstrap(): Promise<void> {
   // ─── API Prefix & Versioning ────────────────────────────────────────────────
   app.setGlobalPrefix('api');
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+
+  // Use custom adapter to handle socket.io path with global prefix
+  app.useWebSocketAdapter(new SocketIoAdapter(app));
 
   // ─── Global Pipes — sanitization runs first, then validation ────────────────
   app.useGlobalPipes(
