@@ -43,7 +43,7 @@ export class CloudAccountsController {
   awsSetup() {
     return {
       externalId: randomUUID(),
-      flareoAccountId: process.env['FLAREO_AWS_ACCOUNT_ID'] ?? '',
+      flareoAccountId: process.env['AWS_MASTER_ACCOUNT_ID'] ?? '',
     };
   }
 
@@ -123,7 +123,7 @@ export class CloudAccountsController {
 
   // ─── Parameterized Routes (Must be last) ────────────────────────────────────
 
-  @Get(':id')
+  @Get(':id([0-9a-fA-F-]{36})')
   async findOne(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtUser,
@@ -131,7 +131,7 @@ export class CloudAccountsController {
     return this.cloudAccountsService.findOne(id, user.organizationId);
   }
 
-  @Patch(':id/credentials')
+  @Patch(':id([0-9a-fA-F-]{36})/credentials')
   @Roles(Role.ADMIN, Role.FINANCE)
   @HttpCode(HttpStatus.OK)
   async rotateCredentials(
@@ -152,7 +152,7 @@ export class CloudAccountsController {
     return result;
   }
 
-  @Delete(':id')
+  @Delete(':id([0-9a-fA-F-]{36})')
   @Roles(Role.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
   async delete(
@@ -171,7 +171,7 @@ export class CloudAccountsController {
     });
   }
 
-  @Post(':id/upgrade-permissions')
+  @Post(':id([0-9a-fA-F-]{36})/upgrade-permissions')
   @Roles(Role.ADMIN, Role.FINANCE)
   @HttpCode(HttpStatus.OK)
   async upgradePermissions(
