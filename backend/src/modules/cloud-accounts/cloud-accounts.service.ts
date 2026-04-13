@@ -201,6 +201,10 @@ export class CloudAccountsService {
   }
 
   async findAll(organizationId: string) {
+    if (!organizationId) {
+      throw new BadRequestException('Organization identifier is required');
+    }
+
     const accounts = await this.prisma.cloudAccount.findMany({
       where: { organizationId, isActive: true },
       select: {

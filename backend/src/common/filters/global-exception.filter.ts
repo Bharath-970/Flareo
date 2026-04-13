@@ -44,7 +44,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       error = prismaError.error;
     } else if (exception instanceof PrismaClientValidationError) {
       statusCode = HttpStatus.BAD_REQUEST;
-      message = 'Invalid data provided';
+      message = (exception as any).message ?? 'Invalid data provided';
       error = 'Bad Request';
     } else if (exception instanceof Error) {
       if (exception.message.includes('Query timeout')) {

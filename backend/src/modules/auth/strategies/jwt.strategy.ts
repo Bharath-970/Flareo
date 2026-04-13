@@ -42,6 +42,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   async validate(payload: JwtPayload): Promise<JwtPayload> {
+    if (!payload.sub || !payload.organizationId) {
+      throw new UnauthorizedException('Invalid session: missing user or organization identifier');
+    }
+
     // Verify user still exists and account is not locked
     const member = await this.prisma.organizationMember.findUnique({
       where: {
