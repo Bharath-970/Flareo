@@ -36,7 +36,10 @@ export class CloudAccountsController {
     private readonly config: ConfigService,
   ) { }
 
-  @Get('aws-setup')
+  // ─── Setup Routes ───────────────────────────────────────────────────────────
+  // Grouped at the top to ensure they are matched before parameterized routes.
+
+  @Get('setup/aws')
   async awsSetup() {
     return {
       externalId: randomUUID(),
