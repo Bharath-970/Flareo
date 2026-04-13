@@ -356,6 +356,11 @@ export class CloudActionsProcessor {
       }
     }
 
+    // Basic resourceId validation for DigitalOcean
+    if (!resourceId || resourceId.length < 5) {
+      throw new Error(`Invalid DigitalOcean resource ID format: "${resourceId}"`);
+    }
+
     const creds = { apiToken: credentials['apiToken']! };
 
     if (isRollback) {
