@@ -37,7 +37,6 @@ export class CloudAccountsController {
   ) { }
 
   // ─── AWS IAM Role Setup ─────────────────────────────────────────────────────
-  // Must be above :id route to avoid ParseUUIDPipe matching 'aws-setup'.
 
   @Get('aws-setup')
   @Roles(Role.ADMIN, Role.FINANCE)
@@ -72,6 +71,57 @@ export class CloudAccountsController {
   async findAll(@CurrentUser() user: JwtUser) {
     return this.cloudAccountsService.findAll(user.organizationId);
   }
+
+  // ─── OAuth Flow ─────────────────────────────────────────────────────────────
+
+  /**
+   * Returns the signed OAuth authorize URL for the given provider.
+   * Frontend redirects the user's browser to that URL via window.location.href.
+   */
+  @Get('oauth/:provider/authorize')
+  @Roles(Role.ADMIN, Role.FINANCE)
+  oauthAuthorize(
+    @Param('provider') provider: string,
+    @CurrentUser() user: JwtUser,
+    @Query('name') accountName: string,
+    @Query('projectId') projectId?: string,
+    @Query('subscriptionId') subscriptionId?: string,
+  ) {
+    const state = this.oauthService.buildStateToken({
+      userId: user.sub,
+      orgId: user.organizationId,
+      accountName,
+      projectId,
+      subscriptionId,
+    });
+    const url = this.oauthService.buildAuthorizeUrl(provider.toUpperCase(), state);
+    return { url };
+  }
+
+  /**
+   * OAuth callback — @Public() because the browser arrives here from the provider
+   * with no Flareo cookie. State JWT carries the user context.
+   */
+  @Get('oauth/:provider/callback')
+  @Public()
+  async oauthCallback(
+    @Param('provider') provider: string,
+    @Query('code') code: string,
+    @Query('state') state: string,
+    @Res() res: Response,
+  ) {
+    const frontendUrl = this.config.get<string>('app.frontendUrl')!;
+    if (!state || !code) return res.redirect(`${frontendUrl}/cloud-accounts?error=missing_params`);
+    try {
+      await this.cloudAccountsService.createFromOAuth(provider.toUpperCase(), code, state);
+      return res.redirect(`${frontendUrl}/cloud-accounts?connected=true`);
+    } catch (err) {
+      const msg = encodeURIComponent((err as Error).message ?? 'connection_failed');
+      return res.redirect(`${frontendUrl}/cloud-accounts?error=${msg}`);
+    }
+  }
+
+  // ─── Parameterized Routes (Must be last) ────────────────────────────────────
 
   @Get(':id')
   async findOne(
@@ -139,54 +189,5 @@ export class CloudAccountsController {
       ipAddress: req.ip,
     });
     return { success: true };
-  }
-
-  // ─── OAuth Flow ─────────────────────────────────────────────────────────────
-
-  /**
-   * Returns the signed OAuth authorize URL for the given provider.
-   * Frontend redirects the user's browser to that URL via window.location.href.
-   */
-  @Get('oauth/:provider/authorize')
-  @Roles(Role.ADMIN, Role.FINANCE)
-  oauthAuthorize(
-    @Param('provider') provider: string,
-    @CurrentUser() user: JwtUser,
-    @Query('name') accountName: string,
-    @Query('projectId') projectId?: string,
-    @Query('subscriptionId') subscriptionId?: string,
-  ) {
-    const state = this.oauthService.buildStateToken({
-      userId: user.sub,
-      orgId: user.organizationId,
-      accountName,
-      projectId,
-      subscriptionId,
-    });
-    const url = this.oauthService.buildAuthorizeUrl(provider.toUpperCase(), state);
-    return { url };
-  }
-
-  /**
-   * OAuth callback — @Public() because the browser arrives here from the provider
-   * with no Flareo cookie. State JWT carries the user context.
-   */
-  @Get('oauth/:provider/callback')
-  @Public()
-  async oauthCallback(
-    @Param('provider') provider: string,
-    @Query('code') code: string,
-    @Query('state') state: string,
-    @Res() res: Response,
-  ) {
-    const frontendUrl = this.config.get<string>('app.frontendUrl')!;
-    if (!state || !code) return res.redirect(`${frontendUrl}/cloud-accounts?error=missing_params`);
-    try {
-      await this.cloudAccountsService.createFromOAuth(provider.toUpperCase(), code, state);
-      return res.redirect(`${frontendUrl}/cloud-accounts?connected=true`);
-    } catch (err) {
-      const msg = encodeURIComponent((err as Error).message ?? 'connection_failed');
-      return res.redirect(`${frontendUrl}/cloud-accounts?error=${msg}`);
-    }
   }
 }
