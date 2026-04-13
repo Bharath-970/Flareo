@@ -92,8 +92,8 @@ async function bootstrap(): Promise<void> {
   });
 
   // ─── API Prefix & Versioning ────────────────────────────────────────────────
-  app.setGlobalPrefix('api');
-  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+  // ─── API Prefix — Unified path for production stability ──────────────────────
+  app.setGlobalPrefix('api/v1');
 
   // ─── Global Pipes — sanitization runs first, then validation ────────────────
   app.useGlobalPipes(
