@@ -395,6 +395,17 @@ export class CloudAccountsService {
     return creds;
   }
 
+  async getAwsSetupInstructions(organizationId: string) {
+    // Generate a consistent, unique external ID for this organization's AWS connection
+    const externalId = `flareo-ext-${organizationId.substring(0, 8)}`;
+
+    return {
+      externalId,
+      // Replace this with your actual Flareo Master AWS Account ID
+      flareoAccountId: process.env['AWS_MASTER_ACCOUNT_ID'] ?? '123456789012',
+    };
+  }
+
   getProvider(providerType: CloudProvider) {
     switch (providerType) {
       case CloudProvider.AWS:
