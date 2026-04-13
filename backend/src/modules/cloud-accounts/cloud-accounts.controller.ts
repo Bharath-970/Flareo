@@ -36,11 +36,12 @@ export class CloudAccountsController {
     private readonly config: ConfigService,
   ) { }
 
-  // ─── Setup Routes ───────────────────────────────────────────────────────────
-  // Grouped at the top to ensure they are matched before parameterized routes.
+  // ─── AWS IAM Role Setup ─────────────────────────────────────────────────────
+  // Must be above :id route to avoid ParseUUIDPipe matching 'aws-setup'.
 
-  @Get('setup/aws')
-  async awsSetup() {
+  @Get('aws-setup')
+  @Roles(Role.ADMIN, Role.FINANCE)
+  awsSetup() {
     return {
       externalId: randomUUID(),
       flareoAccountId: process.env['FLAREO_AWS_ACCOUNT_ID'] ?? '',
@@ -71,14 +72,6 @@ export class CloudAccountsController {
   async findAll(@CurrentUser() user: JwtUser) {
     return this.cloudAccountsService.findAll(user.organizationId);
   }
-
-  // ─── AWS IAM Role Setup ─────────────────────────────────────────────────────
-
-  /**
-   * Returns a fresh externalId + Flareo's AWS account ID so the frontend can
-   * build the CloudFormation launch URL.
-   * NOTE: Must be above :id route to avoid ParseUUIDPipe matching 'aws-setup'.
-   */
 
   @Get(':id')
   async findOne(
