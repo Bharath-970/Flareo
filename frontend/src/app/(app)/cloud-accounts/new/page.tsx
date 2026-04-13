@@ -48,7 +48,7 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
 
   const cfnUrl = setupData
     ? `https://console.aws.amazon.com/cloudformation/home#/stacks/create/review` +
-      `?templateURL=https://raw.githubusercontent.com/Bharath-970/Flareo/main/cfn/flareo-readonly-role.yaml` +
+      `?templateURL=${encodeURIComponent('https://api.flareo.in/api/v1/cloud-accounts/setup/cfn-template')}` +
       `&stackName=FlareoConnect` +
       `&param_ExternalId=${encodeURIComponent(setupData.externalId)}` +
       `&param_FlareoAccountId=${encodeURIComponent(setupData.flareoAccountId)}` +
