@@ -10,16 +10,7 @@ import { DoActionsProvider } from './providers/do-actions.provider';
 import { AwsProvider } from '../cloud-accounts/providers/aws.provider'; // Import AwsProvider
 import { CloudProvider, NotificationType, CloudActionType } from '@flareo/shared';
 
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  INR: '₹',
-  USD: '$',
-  EUR: '€',
-  GBP: '£',
-};
-
-function getCurrencySymbol(code: string): string {
-  return CURRENCY_SYMBOLS[code] || code;
-}
+import { getCurrencySymbol } from '../../common/utils/currency.util';
 
 interface ActionJobData {
   actionId: string;
@@ -80,13 +71,13 @@ export class CloudActionsProcessor {
       }
 
       if (action.cloudAccount.provider === CloudProvider.AWS) {
-        await this.executeAwsAction(action.type as CloudActionType, credentials, action.resourceId, region!, action.metadata as Record<string, string> | null, isRollback);
+        await this.executeAwsAction(action.type as CloudActionType, credentials, action.resourceId, region!, action.metadata as Record<string, string> | null, isRollback, action.cloudAccount.organizationId);
       } else if (action.cloudAccount.provider === CloudProvider.GCP) {
-        await this.executeGcpAction(action.type as CloudActionType, credentials, action.resourceId, region || '', action.metadata as Record<string, string> | null, isRollback);
+        await this.executeGcpAction(action.type as CloudActionType, credentials, action.resourceId, region || '', action.metadata as Record<string, string> | null, isRollback, action.cloudAccount.organizationId);
       } else if (action.cloudAccount.provider === CloudProvider.AZURE) {
-        await this.executeAzureAction(action.type as CloudActionType, credentials, action.resourceId, action.metadata as Record<string, string> | null, isRollback);
+        await this.executeAzureAction(action.type as CloudActionType, credentials, action.resourceId, action.metadata as Record<string, string> | null, isRollback, action.cloudAccount.organizationId);
       } else if (action.cloudAccount.provider === CloudProvider.DIGITALOCEAN) {
-        await this.executeDoAction(action.type as CloudActionType, credentials, action.resourceId, action.metadata as Record<string, string> | null, isRollback);
+        await this.executeDoAction(action.type as CloudActionType, credentials, action.resourceId, action.metadata as Record<string, string> | null, isRollback, action.cloudAccount.organizationId);
       }
 
       const symbol = getCurrencySymbol(action.cloudAccount.organization.currency);
@@ -145,7 +136,19 @@ export class CloudActionsProcessor {
     region: string,
     metadata: Record<string, string> | null,
     isRollback: boolean,
+    organizationId: string,
   ): Promise<void> {
+    // Pre-flight kill switch
+    if (!isRollback) {
+      const org = await this.prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: { autopilotPausedAt: true },
+      });
+      if (org?.autopilotPausedAt) {
+        throw new Error(`Autopilot execution blocked: Kill-switch engaged (paused at ${org.autopilotPausedAt})`);
+      }
+    }
+
     // Basic resourceId validation for AWS
     if (!resourceId || resourceId.length < 3) {
       throw new Error(`Invalid AWS resource ID format: "${resourceId}"`);
@@ -208,7 +211,19 @@ export class CloudActionsProcessor {
     zone: string,
     metadata: Record<string, string> | null,
     isRollback: boolean,
+    organizationId: string,
   ): Promise<void> {
+    // Pre-flight kill switch
+    if (!isRollback) {
+      const org = await this.prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: { autopilotPausedAt: true },
+      });
+      if (org?.autopilotPausedAt) {
+        throw new Error(`Autopilot execution blocked: Kill-switch engaged (paused at ${org.autopilotPausedAt})`);
+      }
+    }
+
     // Basic resourceId validation for GCP
     if (!resourceId || resourceId.length < 3) {
       throw new Error(`Invalid GCP resource ID format: "${resourceId}"`);
@@ -240,7 +255,8 @@ export class CloudActionsProcessor {
         break;
       }
       case CloudActionType.RELEASE_GCP_STATIC_IP: {
-        const region = metadata?.['region'] ?? zone;
+        const region = metadata?.['region'];
+        if (!region) throw new Error('Missing "region" in metadata for RELEASE_GCP_STATIC_IP. Static IPs are regional resources.');
         await this.gcpActions.releaseStaticIp(creds, resourceId, region);
         break;
       }
@@ -258,7 +274,19 @@ export class CloudActionsProcessor {
     resourceId: string,
     metadata: Record<string, string> | null,
     isRollback: boolean,
+    organizationId: string,
   ): Promise<void> {
+    // Pre-flight kill switch
+    if (!isRollback) {
+      const org = await this.prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: { autopilotPausedAt: true },
+      });
+      if (org?.autopilotPausedAt) {
+        throw new Error(`Autopilot execution blocked: Kill-switch engaged (paused at ${org.autopilotPausedAt})`);
+      }
+    }
+
     // Basic resourceId validation for Azure
     if (!resourceId || resourceId.length < 10) {
       throw new Error(`Invalid Azure resource ID format (too short): "${resourceId}"`);
@@ -313,7 +341,19 @@ export class CloudActionsProcessor {
     resourceId: string,
     metadata: Record<string, string> | null,
     isRollback: boolean,
+    organizationId: string,
   ): Promise<void> {
+    // Pre-flight kill switch
+    if (!isRollback) {
+      const org = await this.prisma.organization.findUnique({
+        where: { id: organizationId },
+        select: { autopilotPausedAt: true },
+      });
+      if (org?.autopilotPausedAt) {
+        throw new Error(`Autopilot execution blocked: Kill-switch engaged (paused at ${org.autopilotPausedAt})`);
+      }
+    }
+
     const creds = { apiToken: credentials['apiToken']! };
 
     if (isRollback) {

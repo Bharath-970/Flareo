@@ -50,7 +50,7 @@ const STATS = [
   },
   {
     value: '$0',
-    label: 'Cost of mistakes — every automated action is reversible by default',
+    label: 'Cost of mistakes — reversible actions can be rolled back with one click',
     color: 'text-green-600',
     border: 'border-green-100',
     bg: 'bg-green-50',

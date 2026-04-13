@@ -58,7 +58,7 @@ const STEPS = [
   {
     number: '05',
     title: 'Watch savings compound',
-    description: 'Your dashboard tracks every dollar recovered. Every action is logged, reversible, and audited. The longer Flareo runs, the smarter it gets about your infrastructure.',
+    description: 'Your dashboard tracks every dollar recovered. Every action is logged, audited, and reversible where possible (irreversible actions are clearly marked). The longer Flareo runs, the smarter it gets.',
     icon: TrendingDown,
     numberColor: 'text-rose-100',
     iconBg: 'bg-rose-50 border-rose-100',
@@ -69,7 +69,7 @@ const STEPS = [
 const FAQS = [
   {
     q: 'Is it safe?',
-    a: 'Flareo never acts without evidence. Read-only by default. Every action is reversible and auditable. You\'re always in control.',
+    a: 'Flareo never acts without evidence. Read-only by default. Actions are reversible wherever possible and fully auditable. You\'re always in control.',
   },
   {
     q: 'How long does setup take?',
@@ -77,7 +77,7 @@ const FAQS = [
   },
   {
     q: 'What if something goes wrong?',
-    a: 'Every action can be rolled back with one click. Nothing is permanent unless you approve it.',
+    a: 'Many actions can be rolled back with one click. Irreversible actions (like storage deletion) are clearly marked and require explicit confirmation.',
   },
 ];
 

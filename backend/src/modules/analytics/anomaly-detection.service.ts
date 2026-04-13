@@ -4,8 +4,19 @@ import { subDays, format } from 'date-fns';
 import { AnomalySeverity } from '@flareo/shared';
 import Decimal from 'decimal.js';
 
-const Z_SCORE_THRESHOLD = 2.5;
-const LOOKBACK_DAYS = 30;
+const DEFAULT_Z_SCORE_THRESHOLD = 2.5;
+const LOOKBACK_DAYS = 60; // Increased to get more "Same-Day-of-Week" samples
+
+const SERVICE_VOLATILITY_THRESHOLDS: Record<string, number> = {
+  'AWS Lambda': 4.0,
+  'AWS Data Transfer': 4.0,
+  'Cloud Functions': 4.0,
+  'S3': 2.0,
+  'Cloud Storage': 2.0,
+  'RDS': 2.2,
+  'Compute Engine': 2.5,
+  'EC2': 2.5,
+};
 
 @Injectable()
 export class AnomalyDetectionService {
@@ -28,24 +39,28 @@ export class AnomalyDetectionService {
       _sum: { amount: true },
     });
 
-    // Build baseline stats per service
-    const serviceStats = new Map<string, { mean: number; stdDev: number }>();
+    // Build baseline stats per service and day-of-week
+    // Key: "service:dayOfWeek" (0=Sunday, 6=Saturday)
+    const statsMap = new Map<string, { mean: number; stdDev: number }>();
+    const serviceDayValues = new Map<string, number[]>();
 
-    const serviceValues = new Map<string, number[]>();
     for (const record of historical) {
+      const dayOfWeek = record.date.getUTCDay();
+      const key = `${record.service}:${dayOfWeek}`;
       const amount = parseFloat((record._sum.amount ?? new Decimal(0)).toString());
-      if (!serviceValues.has(record.service)) {
-        serviceValues.set(record.service, []);
+      
+      if (!serviceDayValues.has(key)) {
+        serviceDayValues.set(key, []);
       }
-      serviceValues.get(record.service)!.push(amount);
+      serviceDayValues.get(key)!.push(amount);
     }
 
-    for (const [service, values] of serviceValues) {
-      if (values.length < 7) continue; // Need at least 7 data points
+    for (const [key, values] of serviceDayValues) {
+      if (values.length < 3) continue; // Need at least 3 same-day samples
       const mean = values.reduce((a, b) => a + b, 0) / values.length;
       const variance = values.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / values.length;
       const stdDev = Math.sqrt(variance);
-      serviceStats.set(service, { mean, stdDev });
+      statsMap.set(key, { mean, stdDev });
     }
 
     // Get recent costs to check for anomalies
@@ -61,16 +76,22 @@ export class AnomalyDetectionService {
     let anomaliesDetected = 0;
 
     for (const record of recent) {
-      const stats = serviceStats.get(record.service);
+      const dayOfWeek = record.date.getUTCDay();
+      const key = `${record.service}:${dayOfWeek}`;
+      const stats = statsMap.get(key);
+      
       if (!stats || stats.stdDev === 0) continue;
 
       const actual = parseFloat((record._sum.amount ?? new Decimal(0)).toString());
       const zScore = (actual - stats.mean) / stats.stdDev;
 
-      if (Math.abs(zScore) < Z_SCORE_THRESHOLD) continue;
+      // Dynamic Thresholding
+      const threshold = SERVICE_VOLATILITY_THRESHOLDS[record.service] ?? DEFAULT_Z_SCORE_THRESHOLD;
 
-      const deviation = ((actual - stats.mean) / stats.mean) * 100;
-      const severity = this.getSeverity(Math.abs(zScore));
+      if (Math.abs(zScore) < threshold) continue;
+
+      const deviation = stats.mean === 0 ? 100 : ((actual - stats.mean) / stats.mean) * 100;
+      const severity = this.getSeverity(Math.abs(zScore), threshold);
 
       // Check if anomaly already exists for this date/service
       const existing = await this.prisma.costAnomaly.findFirst({
@@ -92,12 +113,12 @@ export class AnomalyDetectionService {
             actualAmount: new Decimal(actual),
             deviation: new Decimal(deviation),
             severity,
-            description: `${record.service} spend on ${format(record.date, 'yyyy-MM-dd')} was ${Math.abs(deviation).toFixed(1)}% ${deviation > 0 ? 'above' : 'below'} expected (z-score: ${zScore.toFixed(2)})`,
+            description: `${record.service} spend on ${format(record.date, 'yyyy-MM-dd')} was ${Math.abs(deviation).toFixed(1)}% ${deviation > 0 ? 'above' : 'below'} expected for a ${format(record.date, 'EEEE')} (z-score: ${zScore.toFixed(2)})`,
           },
         });
         anomaliesDetected++;
         this.logger.warn(
-          `Anomaly detected: ${record.service} on ${format(record.date, 'yyyy-MM-dd')} | z-score: ${zScore.toFixed(2)} | severity: ${severity}`,
+          `Anomaly detected: ${record.service} on ${format(record.date, 'yyyy-MM-dd')} | z-score: ${zScore.toFixed(2)} | threshold: ${threshold} | severity: ${severity}`,
         );
       }
     }
@@ -132,10 +153,11 @@ export class AnomalyDetectionService {
     });
   }
 
-  private getSeverity(absZScore: number): AnomalySeverity {
-    if (absZScore >= 5) return AnomalySeverity.CRITICAL;
-    if (absZScore >= 4) return AnomalySeverity.HIGH;
-    if (absZScore >= 3) return AnomalySeverity.MEDIUM;
+  private getSeverity(absZScore: number, threshold: number): AnomalySeverity {
+    const ratio = absZScore / threshold;
+    if (ratio >= 2.0) return AnomalySeverity.CRITICAL;
+    if (ratio >= 1.6) return AnomalySeverity.HIGH;
+    if (ratio >= 1.2) return AnomalySeverity.MEDIUM;
     return AnomalySeverity.LOW;
   }
 }
