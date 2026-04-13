@@ -406,7 +406,7 @@ export class CloudAccountsService {
     return {
       externalId,
       // Replace this with your actual Flareo Master AWS Account ID
-      flareoAccountId: process.env['AWS_MASTER_ACCOUNT_ID'] ?? '123456789012',
+      flareoAccountId: process.env['FLAREO_AWS_ACCOUNT_ID'] ?? process.env['AWS_MASTER_ACCOUNT_ID'] ?? '123456789012',
     };
   }
 

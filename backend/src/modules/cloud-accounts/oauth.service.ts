@@ -116,8 +116,8 @@ export class OAuthService {
   }
 
   private getCallbackUrl(provider: string): string {
-    const base = process.env['API_URL'] ?? 'https://api.flareo.in';
-    return `${base}/cloud-accounts/oauth/${provider.toUpperCase()}/callback`;
+    const base = process.env['API_BASE_URL'] ?? 'https://api.flareo.in';
+    return `${base}/api/v1/cloud-accounts/oauth/${provider.toUpperCase()}/callback`;
   }
 
   /** Build the signed state token (call from authorize handler) */
