@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { CloudAccountsController } from './cloud-accounts.controller';
-import { CloudAccountsController } from './cloud-accounts.controller';
 import { CloudAccountsService } from './cloud-accounts.service';
 import { OAuthService } from './oauth.service';
 import { AwsProvider } from './providers/aws.provider';
