@@ -7,8 +7,8 @@ const nextConfig = {
     const apiBase = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
     return [
       {
-        source: '/api/:path*',
-        destination: `${apiBase}/api/:path*`,
+        source: '/api/v1/:path*',
+        destination: `${apiBase}/api/v1/:path*`,
       },
     ];
   },

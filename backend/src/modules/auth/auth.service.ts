@@ -322,7 +322,7 @@ export class AuthService {
   /** Google OAuth redirect URL — returns URL + a CSRF state token stored in Redis */
   async getGoogleAuthUrl(): Promise<{ url: string; state: string }> {
     const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
-    const redirectUri = `${this.configService.get<string>('apiBaseUrl')}/api/auth/google/callback`;
+    const redirectUri = `${this.configService.get<string>('apiBaseUrl')}/api/v1/auth/google/callback`;
     const client = new OAuth2Client(clientId, undefined, redirectUri);
 
     // Generate a cryptographically random state value and store it in Redis (5-min TTL)
@@ -342,7 +342,7 @@ export class AuthService {
   async handleGoogleCallback(code: string, ipAddress?: string): Promise<AuthTokens> {
     const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
     const clientSecret = this.configService.get<string>('GOOGLE_CLIENT_SECRET');
-    const redirectUri = `${this.configService.get<string>('apiBaseUrl')}/api/auth/google/callback`;
+    const redirectUri = `${this.configService.get<string>('apiBaseUrl')}/api/v1/auth/google/callback`;
 
     const client = new OAuth2Client(clientId, clientSecret, redirectUri);
     const { tokens } = await client.getToken(code);

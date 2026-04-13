@@ -1,7 +1,7 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 
 export const api = axios.create({
-  baseURL: '/api',
+  baseURL: '/api/v1',
   timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
   withCredentials: true, // send httpOnly cookies automatically
@@ -45,7 +45,7 @@ api.interceptors.response.use(
 
       try {
         // Cookies are sent automatically — backend reads refreshToken cookie and sets new ones
-        await axios.post('/api/auth/refresh', {}, { withCredentials: true });
+        await axios.post('/api/v1/auth/refresh', {}, { withCredentials: true });
         processQueue(null);
         return api(originalRequest);
       } catch (refreshError) {
