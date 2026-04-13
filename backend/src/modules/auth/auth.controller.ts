@@ -44,13 +44,13 @@ function setAuthCookies(res: Response, accessToken: string, refreshToken: string
     sameSite: 'lax',
     domain: IS_PROD ? '.flareo.in' : undefined,
     maxAge: 7 * 24 * 3600 * 1000, // 7 days
-    path: '/api/v1/auth/refresh',  // scoped to refresh endpoint only
+    path: '/api/auth/refresh',  // scoped to refresh endpoint only
   });
 }
 
 function clearAuthCookies(res: Response) {
   res.clearCookie('accessToken', { path: '/', domain: IS_PROD ? '.flareo.in' : undefined });
-  res.clearCookie('refreshToken', { path: '/api/v1/auth/refresh', domain: IS_PROD ? '.flareo.in' : undefined });
+  res.clearCookie('refreshToken', { path: '/api/auth/refresh', domain: IS_PROD ? '.flareo.in' : undefined });
 }
 
 @Controller('auth')

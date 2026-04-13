@@ -123,7 +123,7 @@ async function bootstrap(): Promise<void> {
   const port = parseInt(process.env['PORT'] ?? '3000', 10);
   await app.listen(port);
 
-  console.log(`Flareo API running on: http://localhost:${port}/api/v1`);
+  console.log(`Flareo API running on: http://localhost:${port}/api`);
   console.log(`Environment: ${process.env['NODE_ENV'] ?? 'development'}`);
 }
 
