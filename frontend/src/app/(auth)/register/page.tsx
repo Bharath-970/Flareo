@@ -137,7 +137,7 @@ function RegisterForm() {
 
       {/* Google OAuth */}
       <a
-        href={`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'}/api/v1/auth/google`}
+        href={`${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000'}/api/auth/google`}
         className="w-full flex items-center justify-center gap-3 bg-white border border-stone-200 text-stone-800 font-semibold py-3 rounded-xl hover:bg-stone-50 transition-all duration-200 shadow-sm mb-4"
       >
         <svg width="18" height="18" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">

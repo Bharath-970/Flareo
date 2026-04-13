@@ -41,7 +41,7 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
 
   useEffect(() => {
     api
-      .get<{ data: AwsSetupData }>('/cloud-setup/aws')
+      .get<{ data: AwsSetupData }>('/cloud-setup/aws-info')
       .then((r) => setSetupData(r.data.data))
       .catch(() => setError('Failed to generate setup credentials. Please refresh.'));
   }, []);

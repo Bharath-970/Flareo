@@ -19,7 +19,7 @@ export function SocketListener() {
 
     const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
     const socket = io(apiUrl, {
-      path: '/api/v1/socket.io/',
+      path: '/socket.io/',
       withCredentials: true,
       transports: ['polling', 'websocket'], // try polling first for better proxy compatibility
       reconnectionAttempts: 5,

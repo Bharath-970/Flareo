@@ -14,7 +14,7 @@ export class CloudSetupController {
    * Returns temporary credentials/identifiers for AWS IAM role creation.
    * Moved to an isolated controller to prevent route shadowing by cloud-accounts/:id.
    */
-  @Get('aws')
+  @Get('aws-info')
   @Roles(Role.ADMIN, Role.FINANCE)
   awsSetup() {
     return {
