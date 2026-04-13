@@ -36,17 +36,6 @@ export class CloudAccountsController {
     private readonly config: ConfigService,
   ) { }
 
-  // ─── AWS IAM Role Setup ─────────────────────────────────────────────────────
-
-  @Get('setup/aws')
-  @Roles(Role.ADMIN, Role.FINANCE)
-  awsSetup() {
-    return {
-      externalId: randomUUID(),
-      flareoAccountId: process.env['AWS_MASTER_ACCOUNT_ID'] ?? '',
-    };
-  }
-
   @Post()
   @Roles(Role.ADMIN, Role.FINANCE)
   @Throttle({ default: { ttl: 60000, limit: 10 } })
@@ -123,7 +112,7 @@ export class CloudAccountsController {
 
   // ─── Parameterized Routes (Must be last) ────────────────────────────────────
 
-  @Get(':id([0-9a-fA-F-]{36})')
+  @Get(':id')
   async findOne(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtUser,
@@ -131,7 +120,7 @@ export class CloudAccountsController {
     return this.cloudAccountsService.findOne(id, user.organizationId);
   }
 
-  @Patch(':id([0-9a-fA-F-]{36})/credentials')
+  @Patch(':id/credentials')
   @Roles(Role.ADMIN, Role.FINANCE)
   @HttpCode(HttpStatus.OK)
   async rotateCredentials(
@@ -152,7 +141,7 @@ export class CloudAccountsController {
     return result;
   }
 
-  @Delete(':id([0-9a-fA-F-]{36})')
+  @Delete(':id')
   @Roles(Role.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
   async delete(
@@ -171,7 +160,7 @@ export class CloudAccountsController {
     });
   }
 
-  @Post(':id([0-9a-fA-F-]{36})/upgrade-permissions')
+  @Post(':id/upgrade-permissions')
   @Roles(Role.ADMIN, Role.FINANCE)
   @HttpCode(HttpStatus.OK)
   async upgradePermissions(
