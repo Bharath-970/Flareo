@@ -54,3 +54,9 @@ uploads/
 generated/
 .env.example
 backend/scripts/
+
+# Graphify knowledge graph (generated, not source)
+graphify-out/
+
+# Local Claude Code instructions
+CLAUDE.md

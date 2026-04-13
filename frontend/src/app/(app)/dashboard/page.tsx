@@ -1,10 +1,9 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
-import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { formatCurrency, formatPercent } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
@@ -141,7 +140,6 @@ function ProgressStrip({
 export default function DashboardPage() {
   const { organization, user } = useAuthStore();
   const { theme } = useTheme();
-  const router = useRouter();
   const currency = organization?.currency ?? 'INR';
   const isDark = theme === 'dark';
 
@@ -187,12 +185,7 @@ export default function DashboardPage() {
     staleTime: 60_000,
   });
 
-  // Redirect users with no cloud accounts to connect their first one
-  useEffect(() => {
-    if (!summaryLoading && summary && summary.connectedAccounts === 0) {
-      router.push('/cloud-accounts/new');
-    }
-  }, [summaryLoading, summary, router]);
+  const hasNoAccounts = !summaryLoading && summary && summary.connectedAccounts === 0;
 
   const greeting = getGreeting(user?.firstName ?? 'there');
   const isIncrease = (summary?.changePercent ?? 0) > 0;
@@ -242,6 +235,28 @@ export default function DashboardPage() {
           count={actionStats!.criticalCount}
           dailyWaste={actionStats!.criticalDailyWaste}
         />
+      )}
+
+      {/* State: No cloud accounts connected */}
+      {hasNoAccounts && (
+        <Link href="/cloud-accounts/new" className="block">
+          <div className="flex items-center gap-4 px-5 py-4 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/30 dark:to-indigo-950/20 border-2 border-blue-200 dark:border-blue-900/60 hover:border-blue-300 dark:hover:border-blue-800 transition-colors">
+            <div className="h-10 w-10 rounded-xl bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center flex-shrink-0">
+              <Cloud className="h-5 w-5 text-blue-500" />
+            </div>
+            <div className="flex-1">
+              <p className="text-base font-bold text-blue-800 dark:text-blue-300">
+                No cloud accounts connected
+              </p>
+              <p className="text-sm text-blue-600 dark:text-blue-400">
+                Connect your first cloud account to start tracking costs and detecting waste
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold flex-shrink-0 hover:bg-blue-700 transition-colors">
+              Connect Account <ArrowRight className="h-4 w-4" />
+            </div>
+          </div>
+        </Link>
       )}
 
       {/* ── Header ── */}

@@ -39,12 +39,11 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!accountName) return;
     api
       .get<{ data: AwsSetupData }>('/cloud-accounts/aws-setup')
       .then((r) => setSetupData(r.data.data))
       .catch(() => setError('Failed to generate setup credentials. Please refresh.'));
-  }, [accountName]);
+  }, []);
 
   const cfnUrl = setupData
     ? `https://console.aws.amazon.com/cloudformation/home#/stacks/create/review` +
