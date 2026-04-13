@@ -17,6 +17,6 @@ import { DigitalOceanProvider } from './providers/digitalocean.provider';
     AzureProvider,
     DigitalOceanProvider,
   ],
-  exports: [CloudAccountsService],
+  exports: [CloudAccountsService, AwsProvider],
 })
 export class CloudAccountsModule {}
