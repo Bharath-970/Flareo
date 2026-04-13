@@ -39,6 +39,16 @@ async function bootstrap(): Promise<void> {
 
   const isDev = !IS_PROD;
 
+  // ─── Middleware Initialization ──────────────────────────────────────────────
+  // cookieParser must be registered before any guards or pipes that use cookies
+  app.use(cookieParser());
+
+  // Trust reverse proxy when deployed (Railway/Vercel)
+  if (IS_PROD) {
+    const expressApp = app.getHttpAdapter().getInstance() as import('express').Application;
+    expressApp.set('trust proxy', 1);
+  }
+
   // ─── Security Headers ───────────────────────────────────────────────────────
   app.use(
     helmet({
@@ -66,7 +76,7 @@ async function bootstrap(): Promise<void> {
     ? process.env['ALLOWED_ORIGINS'].split(',').map((o) => o.trim())
     : isDev
       ? ['http://localhost:3001', 'http://localhost:3000']
-      : [];
+      : ['https://www.flareo.in', 'https://flareo.in'];
 
   app.enableCors({
     origin: allowedOrigins,
@@ -106,15 +116,6 @@ async function bootstrap(): Promise<void> {
 
   // ─── Compression (gzip responses) ────────────────────────────────────────────
   app.use(compression());
-
-  // Trust reverse proxy when deployed (Railway/Vercel)
-  if (IS_PROD) {
-    const expressApp = app.getHttpAdapter().getInstance() as import('express').Application;
-    expressApp.set('trust proxy', 1);
-  }
-
-  // ─── Cookie Parser ───────────────────────────────────────────────────────────
-  app.use(cookieParser());
 
   // ─── Request Size Limits ─────────────────────────────────────────────────────
   app.use(json({ limit: '1mb' }));

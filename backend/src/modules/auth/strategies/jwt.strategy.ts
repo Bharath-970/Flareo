@@ -8,10 +8,23 @@ import { PrismaService } from '../../../prisma/prisma.service';
 
 /** Extract JWT from httpOnly cookie (primary) or Authorization header (fallback for API clients) */
 function cookieOrBearerExtractor(req: Request): string | null {
-  if (req?.cookies?.['accessToken']) {
-    return req.cookies['accessToken'] as string;
+  const tokenFromCookie = req?.cookies?.['accessToken'];
+  if (tokenFromCookie) {
+    if (process.env['NODE_ENV'] === 'production') {
+      console.log('[JwtStrategy] Extracted token from cookie');
+    }
+    return tokenFromCookie as string;
   }
-  return ExtractJwt.fromAuthHeaderAsBearerToken()(req);
+  
+  const tokenFromHeader = ExtractJwt.fromAuthHeaderAsBearerToken()(req);
+  if (tokenFromHeader && process.env['NODE_ENV'] === 'production') {
+    console.log('[JwtStrategy] Extracted token from Bearer header');
+  } else if (!tokenFromHeader && process.env['NODE_ENV'] === 'production') {
+    console.warn('[JwtStrategy] No token found in cookie or header');
+    console.log('[JwtStrategy] Cookies present:', Object.keys(req?.cookies ?? {}).join(', '));
+  }
+  
+  return tokenFromHeader;
 }
 
 @Injectable()
