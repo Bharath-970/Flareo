@@ -110,9 +110,27 @@ export class CloudAccountsController {
     }
   }
 
-  // ─── Parameterized Routes (Must be last) ────────────────────────────────────
+  // ─── Setup Routes (Must be BEFORE parameterized routes) ────────────────────
 
-  @Get(':id')
+  /**
+   * Returns temporary credentials/identifiers for AWS IAM role creation.
+   * Shielded by being placed before the parameterized :id routes.
+   */
+  @Get('setup/aws')
+  @Roles(Role.ADMIN, Role.FINANCE)
+  awsSetup() {
+    return {
+      data: {
+        externalId: randomUUID(),
+        // Use the unified environment variable name
+        flareoAccountId: process.env['AWS_MASTER_ACCOUNT_ID'] ?? '123456789012',
+      },
+    };
+  }
+
+  // ─── Parameterized Routes (Must be last & Shielded with Regex) ──────────────
+
+  @Get(':id([0-9a-fA-F-]{36})')
   async findOne(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: JwtUser,
@@ -120,7 +138,7 @@ export class CloudAccountsController {
     return this.cloudAccountsService.findOne(id, user.organizationId);
   }
 
-  @Patch(':id/credentials')
+  @Patch(':id([0-9a-fA-F-]{36})/credentials')
   @Roles(Role.ADMIN, Role.FINANCE)
   @HttpCode(HttpStatus.OK)
   async rotateCredentials(
@@ -141,7 +159,7 @@ export class CloudAccountsController {
     return result;
   }
 
-  @Delete(':id')
+  @Delete(':id([0-9a-fA-F-]{36})')
   @Roles(Role.ADMIN)
   @HttpCode(HttpStatus.NO_CONTENT)
   async delete(
@@ -160,7 +178,7 @@ export class CloudAccountsController {
     });
   }
 
-  @Post(':id/upgrade-permissions')
+  @Post(':id([0-9a-fA-F-]{36})/upgrade-permissions')
   @Roles(Role.ADMIN, Role.FINANCE)
   @HttpCode(HttpStatus.OK)
   async upgradePermissions(
