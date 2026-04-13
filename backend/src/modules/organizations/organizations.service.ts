@@ -23,7 +23,7 @@ export class OrganizationsService {
     private readonly redis: RedisService,
     private readonly notifications: NotificationsService,
     private readonly config: ConfigService,
-  ) {}
+  ) { }
 
   async findById(organizationId: string, requestingUserId: string) {
     await this.assertMembership(organizationId, requestingUserId);
@@ -85,8 +85,8 @@ export class OrganizationsService {
       });
     }
 
-    const appUrl = this.config.get<string>('APP_URL') ?? 'http://localhost:3001';
-    return { code: org.inviteCode, url: `${appUrl}/join/${org.inviteCode}` };
+    const frontendUrl = this.config.get<string>('app.frontendUrl')!;
+    return { code: org.inviteCode, url: `${frontendUrl}/join/${org.inviteCode}` };
   }
 
   async regenerateInviteLink(organizationId: string, requestingUserId: string) {
@@ -98,8 +98,8 @@ export class OrganizationsService {
       data: { inviteCode: code },
     });
 
-    const appUrl = this.config.get<string>('APP_URL') ?? 'http://localhost:3001';
-    return { code, url: `${appUrl}/join/${code}` };
+    const frontendUrl = this.config.get<string>('app.frontendUrl')!;
+    return { code, url: `${frontendUrl}/join/${code}` };
   }
 
   async joinByInviteCode(code: string, userId: string) {
@@ -292,20 +292,21 @@ export class OrganizationsService {
   async killSwitch(organizationId: string, userId: string) {
     await this.assertRole(organizationId, userId, [Role.ADMIN]);
 
-    // Return all APPROVED/EXECUTING actions to PENDING
-    const result = await this.prisma.cloudAction.updateMany({
-      where: {
-        cloudAccount: { organizationId },
-        status: { in: ['APPROVED', 'EXECUTING'] as never[] },
-      },
-      data: { status: 'PENDING' as never },
-    });
-
-    // Disable autopilot and record kill timestamp
-    await this.prisma.organization.update({
-      where: { id: organizationId },
-      data: { autoApproveMode: 'DISABLED', autopilotPausedAt: new Date() },
-    });
+    const [result] = await this.prisma.$transaction([
+      // Return all APPROVED/EXECUTING actions to PENDING
+      this.prisma.cloudAction.updateMany({
+        where: {
+          cloudAccount: { organizationId },
+          status: { in: ['APPROVED', 'EXECUTING'] as never[] },
+        },
+        data: { status: 'PENDING' as never },
+      }),
+      // Disable autopilot and record kill timestamp
+      this.prisma.organization.update({
+        where: { id: organizationId },
+        data: { autoApproveMode: 'DISABLED', autopilotPausedAt: new Date() },
+      }),
+    ]);
 
     this.logger.warn(`🚨 Kill switch activated for org ${organizationId} by ${userId}. ${result.count} actions returned to PENDING.`);
 

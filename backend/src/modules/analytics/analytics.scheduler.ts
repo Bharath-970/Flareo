@@ -4,6 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AnomalyDetectionService } from './anomaly-detection.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CloudActionsService } from '../cloud-actions/cloud-actions.service';
+import { getCurrencySymbol } from '../../common/utils/currency.util';
 import { NotificationType, AnomalySeverity } from '@flareo/shared';
 
 @Injectable()
@@ -15,7 +16,7 @@ export class AnalyticsScheduler {
     private readonly anomalyDetection: AnomalyDetectionService,
     private readonly notifications: NotificationsService,
     private readonly cloudActions: CloudActionsService,
-  ) {}
+  ) { }
 
   /** Hourly: detect anomalies across all active accounts, alert + suggest (never auto-execute) */
   @Cron(CronExpression.EVERY_HOUR)
@@ -82,7 +83,7 @@ export class AnalyticsScheduler {
     const isCritical = anomaly.severity === AnomalySeverity.CRITICAL;
     const prefix = isCritical ? '🔥' : '⚠️';
 
-    const symbol = currency === 'USD' ? '$' : currency === 'INR' ? '₹' : currency;
+    const symbol = getCurrencySymbol(currency);
 
     // 1. In-app notification (bell lights up)
     await this.prisma.notification.create({

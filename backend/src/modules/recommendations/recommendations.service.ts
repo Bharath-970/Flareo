@@ -12,7 +12,7 @@ export class RecommendationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventEmitter: EventEmitter2,
-  ) {}
+  ) { }
 
   @OnEvent('sync.completed')
   async handleSyncCompleted(payload: { cloudAccountId: string }): Promise<void> {
@@ -104,6 +104,12 @@ export class RecommendationsService {
   }
 
   private async detectIdleResources(cloudAccountId: string): Promise<number> {
+    const account = await this.prisma.cloudAccount.findUnique({
+      where: { id: cloudAccountId },
+      select: { provider: true },
+    });
+    if (!account) return 0;
+
     const recentRecords = await this.prisma.costRecord.groupBy({
       by: ['service', 'resourceId', 'region'],
       where: {
@@ -117,37 +123,52 @@ export class RecommendationsService {
       take: 1000,
     });
 
+    const resourceIds = recentRecords.map((r) => r.resourceId).filter(Boolean) as string[];
+    if (resourceIds.length === 0) return 0;
+
+    const existingRecs = await this.prisma.recommendation.findMany({
+      where: {
+        cloudAccountId,
+        resourceId: { in: resourceIds },
+        type: RecommendationType.IDLE_RESOURCE,
+        status: { in: [RecommendationStatus.OPEN, RecommendationStatus.DISMISSED] },
+      },
+      select: { resourceId: true, status: true, dismissedAt: true },
+    });
+
+    const openRecs = new Set(existingRecs.filter((r) => r.status === RecommendationStatus.OPEN).map((r) => r.resourceId));
+    const recentlyDismissedRecs = new Set(
+      existingRecs
+        .filter((r) => r.status === RecommendationStatus.DISMISSED && r.dismissedAt && r.dismissedAt >= subDays(new Date(), 14))
+        .map((r) => r.resourceId),
+    );
+
     let count = 0;
     for (const record of recentRecords) {
       const dailyAvg = parseFloat((record._avg.amount ?? new Decimal(0)).toString());
       if (dailyAvg < 0.01 && dailyAvg > 0) {
+        if (!record.resourceId) continue;
         // Very low spend — potentially idle
         // Zombie Prevention: Skip if already dismissed in last 14 days
-        const lastDismissed = await this.prisma.recommendation.findFirst({
-          where: {
-            cloudAccountId,
-            resourceId: record.resourceId,
-            status: RecommendationStatus.DISMISSED,
-            dismissedAt: { gte: subDays(new Date(), 14) },
-          },
-        });
-
-        if (lastDismissed) {
+        if (recentlyDismissedRecs.has(record.resourceId)) {
           this.logger.debug(`Skipping zombie recommendation for recently dismissed resource ${record.resourceId}`);
           continue;
         }
 
-        const existing = await this.prisma.recommendation.findFirst({
-          where: {
-            cloudAccountId,
-            resourceId: record.resourceId,
-            type: RecommendationType.IDLE_RESOURCE,
-            status: RecommendationStatus.OPEN,
-          },
-        });
-
-        if (!existing) {
+        if (!openRecs.has(record.resourceId)) {
           const monthlySavings = dailyAvg * 30;
+          const metadata: Record<string, any> = { region: record.region };
+
+          if (account.provider === 'GCP') {
+            metadata.zone = record.region; // GCP cost data often puts zone in the region field
+          }
+          if (account.provider === 'AZURE' && record.resourceId) {
+            const rgMatch = record.resourceId.match(/\/resourceGroups\/([^\/]+)\//i);
+            if (rgMatch?.[1]) {
+              metadata.resourceGroup = rgMatch[1];
+            }
+          }
+
           const recommendation = await this.prisma.recommendation.create({
             data: {
               cloudAccountId,
@@ -160,10 +181,7 @@ export class RecommendationsService {
               estimatedMonthlySavings: new Decimal(monthlySavings),
               effort: 'LOW',
               priority: 2,
-              metadata: {
-                region: record.region,
-                zone: record.region, // Often GCP zones are stored in region field
-              },
+              metadata,
             },
           });
           this.eventEmitter.emit('recommendation.idle.created', { recommendation });
@@ -184,22 +202,28 @@ export class RecommendationsService {
       _count: { date: true },
     });
 
+    const services = serviceConsistency.map((s) => s.service);
+    if (services.length === 0) return 0;
+
+    const existingRecs = await this.prisma.recommendation.findMany({
+      where: {
+        cloudAccountId,
+        type: RecommendationType.RESERVED_INSTANCE,
+        resourceType: { in: services },
+        status: RecommendationStatus.OPEN,
+      },
+      select: { resourceType: true },
+    });
+
+    const openRecs = new Set(existingRecs.map((r) => r.resourceType));
+
     let count = 0;
     for (const service of serviceConsistency) {
       const total = parseFloat((service._sum.amount ?? new Decimal(0)).toString());
       const monthlyAvg = total / 3;
       if (monthlyAvg < 100) continue;
 
-      const existing = await this.prisma.recommendation.findFirst({
-        where: {
-          cloudAccountId,
-          type: RecommendationType.RESERVED_INSTANCE,
-          resourceType: service.service,
-          status: RecommendationStatus.OPEN,
-        },
-      });
-
-      if (!existing) {
+      if (!openRecs.has(service.service)) {
         const estimatedSavings = monthlyAvg * 0.3; // Typically 30-40% savings
         await this.prisma.recommendation.create({
           data: {
@@ -229,6 +253,26 @@ export class RecommendationsService {
       _max: { amount: true },
     });
 
+    const resourceTypes = records.map((r) => r.resourceType).filter(Boolean) as string[];
+    if (resourceTypes.length === 0) return 0;
+
+    const existingRecs = await this.prisma.recommendation.findMany({
+      where: {
+        cloudAccountId,
+        type: RecommendationType.RIGHTSIZING,
+        resourceType: { in: resourceTypes },
+        status: { in: [RecommendationStatus.OPEN, RecommendationStatus.DISMISSED] },
+      },
+      select: { resourceType: true, status: true, dismissedAt: true },
+    });
+
+    const openRecs = new Set(existingRecs.filter((r) => r.status === RecommendationStatus.OPEN).map((r) => r.resourceType));
+    const recentlyDismissedRecs = new Set(
+      existingRecs
+        .filter((r) => r.status === RecommendationStatus.DISMISSED && r.dismissedAt && r.dismissedAt >= subDays(new Date(), 14))
+        .map((r) => r.resourceType),
+    );
+
     let count = 0;
     for (const record of records) {
       const avg = parseFloat((record._avg.amount ?? new Decimal(0)).toString());
@@ -237,30 +281,13 @@ export class RecommendationsService {
 
       const peakRatio = max / avg;
       if (peakRatio > 5) {
+        if (!record.resourceType) continue;
+
         // Peak is 5x average — very spiky, possible over-provisioning
-        // Zombie Prevention
-        const lastDismissed = await this.prisma.recommendation.findFirst({
-          where: {
-            cloudAccountId,
-            resourceType: record.resourceType,
-            type: RecommendationType.RIGHTSIZING,
-            status: RecommendationStatus.DISMISSED,
-            dismissedAt: { gte: subDays(new Date(), 14) },
-          },
-        });
+        // Zombie Prevention: Skip if already dismissed in last 14 days
+        if (recentlyDismissedRecs.has(record.resourceType)) continue;
 
-        if (lastDismissed) continue;
-
-        const existing = await this.prisma.recommendation.findFirst({
-          where: {
-            cloudAccountId,
-            type: RecommendationType.RIGHTSIZING,
-            resourceType: record.resourceType,
-            status: RecommendationStatus.OPEN,
-          },
-        });
-
-        if (!existing) {
+        if (!openRecs.has(record.resourceType)) {
           const monthlySavings = avg * 30 * 0.2; // Conservative 20% savings estimate
           await this.prisma.recommendation.create({
             data: {

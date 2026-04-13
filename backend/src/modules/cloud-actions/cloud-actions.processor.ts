@@ -109,10 +109,10 @@ export class CloudActionsProcessor {
       this.logger.log(`Action ${actionId} ${isRollback ? 'rolled back' : 'executed'} successfully`);
     } catch (err) {
       // Safe error extraction
-      const msg = err instanceof Error ? err.message : 
-                 typeof err === 'string' ? err : 
-                 'Unknown execution error (check logs)';
-      
+      const msg = err instanceof Error ? err.message :
+        typeof err === 'string' ? err :
+          'Unknown execution error (check logs)';
+
       this.logger.error(`Action ${actionId} ${isRollback ? 'rollback' : 'execution'} failed: ${msg}`);
 
       if (!isRollback) {
@@ -140,17 +140,7 @@ export class CloudActionsProcessor {
     isRollback: boolean,
     organizationId: string,
   ): Promise<void> {
-    // Pre-flight kill switch
-    if (!isRollback) {
-      const org = await this.prisma.organization.findUnique({
-        where: { id: organizationId },
-        select: { autopilotPausedAt: true },
-      });
-      if (org?.autopilotPausedAt) {
-        throw new Error(`Autopilot execution blocked: Kill-switch engaged (paused at ${org.autopilotPausedAt})`);
-      }
-    }
-
+    await this.preflightKillSwitchCheck(organizationId, isRollback);
     // Basic resourceId validation for AWS
     if (!resourceId || resourceId.length < 3) {
       throw new Error(`Invalid AWS resource ID format: "${resourceId}"`);
@@ -215,17 +205,7 @@ export class CloudActionsProcessor {
     isRollback: boolean,
     organizationId: string,
   ): Promise<void> {
-    // Pre-flight kill switch
-    if (!isRollback) {
-      const org = await this.prisma.organization.findUnique({
-        where: { id: organizationId },
-        select: { autopilotPausedAt: true },
-      });
-      if (org?.autopilotPausedAt) {
-        throw new Error(`Autopilot execution blocked: Kill-switch engaged (paused at ${org.autopilotPausedAt})`);
-      }
-    }
-
+    await this.preflightKillSwitchCheck(organizationId, isRollback);
     // Basic resourceId validation for GCP
     if (!resourceId || resourceId.length < 3) {
       throw new Error(`Invalid GCP resource ID format: "${resourceId}"`);
@@ -278,17 +258,7 @@ export class CloudActionsProcessor {
     isRollback: boolean,
     organizationId: string,
   ): Promise<void> {
-    // Pre-flight kill switch
-    if (!isRollback) {
-      const org = await this.prisma.organization.findUnique({
-        where: { id: organizationId },
-        select: { autopilotPausedAt: true },
-      });
-      if (org?.autopilotPausedAt) {
-        throw new Error(`Autopilot execution blocked: Kill-switch engaged (paused at ${org.autopilotPausedAt})`);
-      }
-    }
-
+    await this.preflightKillSwitchCheck(organizationId, isRollback);
     // Basic resourceId validation for Azure
     if (!resourceId || resourceId.length < 10) {
       throw new Error(`Invalid Azure resource ID format (too short): "${resourceId}"`);
@@ -345,17 +315,7 @@ export class CloudActionsProcessor {
     isRollback: boolean,
     organizationId: string,
   ): Promise<void> {
-    // Pre-flight kill switch
-    if (!isRollback) {
-      const org = await this.prisma.organization.findUnique({
-        where: { id: organizationId },
-        select: { autopilotPausedAt: true },
-      });
-      if (org?.autopilotPausedAt) {
-        throw new Error(`Autopilot execution blocked: Kill-switch engaged (paused at ${org.autopilotPausedAt})`);
-      }
-    }
-
+    await this.preflightKillSwitchCheck(organizationId, isRollback);
     // Basic resourceId validation for DigitalOcean
     if (!resourceId || resourceId.length < 5) {
       throw new Error(`Invalid DigitalOcean resource ID format: "${resourceId}"`);
@@ -394,6 +354,19 @@ export class CloudActionsProcessor {
       }
       default:
         throw new Error(`Unsupported DigitalOcean action type: ${type}`);
+    }
+  }
+
+  private async preflightKillSwitchCheck(organizationId: string, isRollback: boolean): Promise<void> {
+    if (isRollback) {
+      return;
+    }
+    const org = await this.prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { autopilotPausedAt: true },
+    });
+    if (org?.autopilotPausedAt) {
+      throw new Error(`Autopilot execution blocked: Kill-switch engaged (paused at ${org.autopilotPausedAt})`);
     }
   }
 }
