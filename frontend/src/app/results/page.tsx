@@ -93,7 +93,7 @@ const CONFIDENCE_BANDS = [
 
 const TRUST_SIGNALS = [
   { icon: ShieldCheck, label: 'Read-only access by default' },
-  { icon: RotateCcw, label: 'Every action reversible' },
+  { icon: RotateCcw, label: 'Many actions are reversible' },
   { icon: ScrollText, label: 'Full audit log' },
   { icon: Lock, label: 'AES-256 encrypted credentials' },
   { icon: DatabaseZap, label: 'No application data leaves your account' },

@@ -10,7 +10,7 @@ export class SocketIoAdapter extends IoAdapter {
   createIOServer(port: number, options?: ServerOptions): any {
     const server = super.createIOServer(port, {
       ...options,
-      path: '/api/socket.io', // This path must match the client's request path
+      path: '/api/v1/socket.io/', // This path must match the client's request path
       cors: {
         origin: true, // Allow all origins, mirroring gateway config
         credentials: true,

@@ -67,76 +67,75 @@ function Navbar() {
   return (
     <div className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 ${scrolled ? 'px-6 pt-3' : ''}`}>
       <nav
-        className={`transition-all duration-300 ${
-          scrolled
+        className={`transition-all duration-300 ${scrolled
             ? 'max-w-5xl mx-auto bg-white/90 dark:bg-gray-900/90 backdrop-blur-md shadow-lg border border-stone-200/80 dark:border-gray-700/80 rounded-2xl'
             : 'bg-transparent'
-        }`}
+          }`}
       >
-      <div className="relative px-8 h-16 flex items-center">
-        {/* Logo — left */}
-        <Link href="/" className="flex items-center gap-2 shrink-0">
-          <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center">
-            <Zap className="h-3.5 w-3.5 text-white" />
-          </div>
-          <span className="text-lg font-bold tracking-tight text-stone-900 dark:text-white">Flareo</span>
-        </Link>
-
-        {/* Nav links — pinned to viewport center */}
-        <div className="hidden md:flex items-center gap-7 absolute left-1/2 -translate-x-1/2">
-          {[['How It Works', '#how-it-works'], ['Use Cases', '#use-cases'], ['What We Automate', '/capabilities'], ['Pricing', '#pricing']].map(([label, href]) => (
-            href.startsWith('#')
-              ? <a key={label} href={href} className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors whitespace-nowrap">{label}</a>
-              : <Link key={label} href={href} className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors whitespace-nowrap">{label}</Link>
-          ))}
-        </div>
-
-        {/* Buttons — right */}
-        <div className="hidden md:flex items-center gap-3 ml-auto shrink-0">
-          <ThemeToggle />
-          <Link href="/login"
-            className="text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-full transition-all whitespace-nowrap shadow-[0_0_16px_rgba(37,99,235,0.5)] hover:shadow-[0_0_24px_rgba(37,99,235,0.7)]">
-            Sign in
+        <div className="relative px-8 h-16 flex items-center">
+          {/* Logo — left */}
+          <Link href="/" className="flex items-center gap-2 shrink-0">
+            <div className="h-7 w-7 rounded-lg bg-blue-600 flex items-center justify-center">
+              <Zap className="h-3.5 w-3.5 text-white" />
+            </div>
+            <span className="text-lg font-bold tracking-tight text-stone-900 dark:text-white">Flareo</span>
           </Link>
-          <Link href="/register"
-            className="text-sm font-semibold bg-stone-900 text-white px-5 py-2 rounded-full hover:bg-stone-700 transition-all whitespace-nowrap shadow-[0_0_16px_rgba(0,0,0,0.35)] hover:shadow-[0_0_24px_rgba(0,0,0,0.5)]">
-            Get started
-          </Link>
-        </div>
 
-        <button className="md:hidden ml-auto p-2 -mr-2 text-stone-600" onClick={() => setMenuOpen(v => !v)}>
-          {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
-      </div>
-
-      <AnimatePresence>
-        {menuOpen && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2 }}
-            className="md:hidden bg-white dark:bg-gray-900 border-t border-stone-100 dark:border-gray-800 px-6 pb-5 space-y-1"
-          >
+          {/* Nav links — pinned to viewport center */}
+          <div className="hidden md:flex items-center gap-7 absolute left-1/2 -translate-x-1/2">
             {[['How It Works', '#how-it-works'], ['Use Cases', '#use-cases'], ['What We Automate', '/capabilities'], ['Pricing', '#pricing']].map(([label, href]) => (
               href.startsWith('#')
-                ? <a key={label} href={href} onClick={() => setMenuOpen(false)}
-                    className="block py-2.5 text-sm font-medium text-stone-700 dark:text-gray-300">{label}</a>
-                : <Link key={label} href={href} onClick={() => setMenuOpen(false)}
-                    className="block py-2.5 text-sm font-medium text-stone-700 dark:text-gray-300">{label}</Link>
+                ? <a key={label} href={href} className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors whitespace-nowrap">{label}</a>
+                : <Link key={label} href={href} className="text-sm font-medium text-stone-500 hover:text-stone-900 dark:text-gray-400 dark:hover:text-gray-100 transition-colors whitespace-nowrap">{label}</Link>
             ))}
-            <div className="py-1"><ThemeToggle /></div>
-            <div className="pt-3 flex flex-col gap-2">
-              <Link href="/login" onClick={() => setMenuOpen(false)}
-                className="text-sm font-semibold text-white bg-blue-600 px-5 py-2.5 rounded-full text-center shadow-[0_0_16px_rgba(37,99,235,0.5)]">Sign in</Link>
-              <Link href="/register" onClick={() => setMenuOpen(false)}
-                className="text-sm font-semibold bg-stone-900 text-white px-5 py-2.5 rounded-full text-center shadow-[0_0_16px_rgba(0,0,0,0.35)]">
-                Get started
-              </Link>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+
+          {/* Buttons — right */}
+          <div className="hidden md:flex items-center gap-3 ml-auto shrink-0">
+            <ThemeToggle />
+            <Link href="/login"
+              className="text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-full transition-all whitespace-nowrap shadow-[0_0_16px_rgba(37,99,235,0.5)] hover:shadow-[0_0_24px_rgba(37,99,235,0.7)]">
+              Sign in
+            </Link>
+            <Link href="/register"
+              className="text-sm font-semibold bg-stone-900 text-white px-5 py-2 rounded-full hover:bg-stone-700 transition-all whitespace-nowrap shadow-[0_0_16px_rgba(0,0,0,0.35)] hover:shadow-[0_0_24px_rgba(0,0,0,0.5)]">
+              Get started
+            </Link>
+          </div>
+
+          <button className="md:hidden ml-auto p-2 -mr-2 text-stone-600" onClick={() => setMenuOpen(v => !v)}>
+            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
+
+        <AnimatePresence>
+          {menuOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.2 }}
+              className="md:hidden bg-white dark:bg-gray-900 border-t border-stone-100 dark:border-gray-800 px-6 pb-5 space-y-1"
+            >
+              {[['How It Works', '#how-it-works'], ['Use Cases', '#use-cases'], ['What We Automate', '/capabilities'], ['Pricing', '#pricing']].map(([label, href]) => (
+                href.startsWith('#')
+                  ? <a key={label} href={href} onClick={() => setMenuOpen(false)}
+                    className="block py-2.5 text-sm font-medium text-stone-700 dark:text-gray-300">{label}</a>
+                  : <Link key={label} href={href} onClick={() => setMenuOpen(false)}
+                    className="block py-2.5 text-sm font-medium text-stone-700 dark:text-gray-300">{label}</Link>
+              ))}
+              <div className="py-1"><ThemeToggle /></div>
+              <div className="pt-3 flex flex-col gap-2">
+                <Link href="/login" onClick={() => setMenuOpen(false)}
+                  className="text-sm font-semibold text-white bg-blue-600 px-5 py-2.5 rounded-full text-center shadow-[0_0_16px_rgba(37,99,235,0.5)]">Sign in</Link>
+                <Link href="/register" onClick={() => setMenuOpen(false)}
+                  className="text-sm font-semibold bg-stone-900 text-white px-5 py-2.5 rounded-full text-center shadow-[0_0_16px_rgba(0,0,0,0.35)]">
+                  Get started
+                </Link>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </nav>
     </div>
   );
@@ -144,26 +143,26 @@ function Navbar() {
 
 /* ─── Feature Carousel ───────────────────────────────────────────────── */
 const CAROUSEL_ITEMS = [
-  { icon: BarChart3,   label: 'Real-time cost analytics',                        color: 'bg-blue-50 text-blue-600 border-blue-100' },
-  { icon: TrendingDown,label: 'AI-powered 30-day forecasting',                   color: 'bg-violet-50 text-violet-600 border-violet-100' },
-  { icon: Bell,        label: 'Anomaly detection & alerts',                      color: 'bg-orange-50 text-orange-600 border-orange-100' },
-  { icon: Zap,         label: 'Autopilot — Safe · Conservative · Aggressive',   color: 'bg-blue-50 text-blue-700 border-blue-200' },
-  { icon: CheckCircle2,label: 'Approve once, Flareo executes',                   color: 'bg-green-50 text-green-600 border-green-100' },
-  { icon: Cloud,       label: 'Stop EC2 · Azure VMs · GCP Compute · Droplets',   color: 'bg-sky-50 text-sky-600 border-sky-100' },
-  { icon: FileText,    label: 'Delete S3 buckets · EBS · GCS disks',             color: 'bg-amber-50 text-amber-600 border-amber-100' },
-  { icon: TrendingDown,label: 'Downsize over-provisioned RDS instances',         color: 'bg-pink-50 text-pink-600 border-pink-100' },
-  { icon: FileText,    label: 'Budget guardrails',                               color: 'bg-red-50 text-red-600 border-red-100' },
-  { icon: ShieldCheck, label: 'Bank-grade AES-256 encryption',                   color: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
-  { icon: BarChart3,   label: 'Multi-cloud unified dashboard',                   color: 'bg-sky-50 text-sky-600 border-sky-100' },
-  { icon: TrendingDown,label: 'Reserved instance savings',                       color: 'bg-pink-50 text-pink-600 border-pink-100' },
-  { icon: Bell,        label: 'Slack & email notifications',                     color: 'bg-amber-50 text-amber-600 border-amber-100' },
-  { icon: FileText,    label: 'CSV · XLSX · PDF cost reports',                   color: 'bg-indigo-50 text-indigo-600 border-indigo-100' },
-  { icon: ShieldCheck, label: 'Full audit log & compliance',                     color: 'bg-teal-50 text-teal-600 border-teal-100' },
-  { icon: Cloud,       label: 'Evidence-based confidence scores',                color: 'bg-lime-50 text-lime-600 border-lime-100' },
-  { icon: Key,         label: 'Role-based access — Admin · Finance · Engineer',  color: 'bg-purple-50 text-purple-600 border-purple-100' },
-  { icon: ArrowRight,  label: 'One-click rollback on every action',              color: 'bg-rose-50 text-rose-600 border-rose-100' },
-  { icon: Lock,        label: 'Protected resource shield — never touch prod',    color: 'bg-stone-50 text-stone-600 border-stone-200' },
-  { icon: CheckCircle2,label: 'Scheduled actions — set it & forget it',          color: 'bg-green-50 text-green-600 border-green-100' },
+  { icon: BarChart3, label: 'Real-time cost analytics', color: 'bg-blue-50 text-blue-600 border-blue-100' },
+  { icon: TrendingDown, label: 'AI-powered 30-day forecasting', color: 'bg-violet-50 text-violet-600 border-violet-100' },
+  { icon: Bell, label: 'Anomaly detection & alerts', color: 'bg-orange-50 text-orange-600 border-orange-100' },
+  { icon: Zap, label: 'Autopilot — Safe · Conservative · Aggressive', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+  { icon: CheckCircle2, label: 'Approve once, Flareo executes', color: 'bg-green-50 text-green-600 border-green-100' },
+  { icon: Cloud, label: 'Stop EC2 · Azure VMs · GCP Compute · Droplets', color: 'bg-sky-50 text-sky-600 border-sky-100' },
+  { icon: FileText, label: 'Delete S3 buckets · EBS · GCS disks', color: 'bg-amber-50 text-amber-600 border-amber-100' },
+  { icon: TrendingDown, label: 'Downsize over-provisioned RDS instances', color: 'bg-pink-50 text-pink-600 border-pink-100' },
+  { icon: FileText, label: 'Budget guardrails', color: 'bg-red-50 text-red-600 border-red-100' },
+  { icon: ShieldCheck, label: 'Bank-grade AES-256 encryption', color: 'bg-emerald-50 text-emerald-600 border-emerald-100' },
+  { icon: BarChart3, label: 'Multi-cloud unified dashboard', color: 'bg-sky-50 text-sky-600 border-sky-100' },
+  { icon: TrendingDown, label: 'Reserved instance savings', color: 'bg-pink-50 text-pink-600 border-pink-100' },
+  { icon: Bell, label: 'Slack & email notifications', color: 'bg-amber-50 text-amber-600 border-amber-100' },
+  { icon: FileText, label: 'CSV · XLSX · PDF cost reports', color: 'bg-indigo-50 text-indigo-600 border-indigo-100' },
+  { icon: ShieldCheck, label: 'Full audit log & compliance', color: 'bg-teal-50 text-teal-600 border-teal-100' },
+  { icon: Cloud, label: 'Evidence-based confidence scores', color: 'bg-lime-50 text-lime-600 border-lime-100' },
+  { icon: Key, label: 'Role-based access — Admin · Finance · Engineer', color: 'bg-purple-50 text-purple-600 border-purple-100' },
+  { icon: ArrowRight, label: 'One-click rollback for reversible actions', color: 'bg-rose-50 text-rose-600 border-rose-100' },
+  { icon: Lock, label: 'Protected resource shield — never touch prod', color: 'bg-stone-50 text-stone-600 border-stone-200' },
+  { icon: CheckCircle2, label: 'Scheduled actions — set it & forget it', color: 'bg-green-50 text-green-600 border-green-100' },
 ];
 
 function FeatureCarousel() {
@@ -349,9 +348,9 @@ function CloudLayer({ springX, springY, parallax, opacity, width, height, top, l
 const PHRASES = ['for the cloud.', 'on idle EC2.', 'on forgotten S3.', 'on orphaned RDS.', 'on unused storage.'];
 
 function TypewriterText() {
-  const [idx, setIdx]           = useState(0);
+  const [idx, setIdx] = useState(0);
   const [displayed, setDisplayed] = useState('');
-  const [phase, setPhase]       = useState<'typing' | 'hold' | 'erasing'>('typing');
+  const [phase, setPhase] = useState<'typing' | 'hold' | 'erasing'>('typing');
 
   useEffect(() => {
     const target = PHRASES[idx];
@@ -387,8 +386,8 @@ function TypewriterText() {
 
 /* ─── Savings counter ────────────────────────────────────────────────── */
 const BASE = 4200;
-const TICK_EVERY_MS  = 1800;  // add $1 every 1.8s after initial count
-const LIVE_CAP       = 4800;  // reset back to BASE once it reaches this
+const TICK_EVERY_MS = 1800;  // add $1 every 1.8s after initial count
+const LIVE_CAP = 4800;  // reset back to BASE once it reaches this
 
 function SavingsCounter() {
   const [value, setValue] = useState(0);
@@ -396,11 +395,11 @@ function SavingsCounter() {
   // Phase 1: count up 0 → BASE in 2s
   useEffect(() => {
     const duration = 2000;
-    const start    = Date.now();
+    const start = Date.now();
     let raf: number;
     const tick = () => {
       const progress = Math.min((Date.now() - start) / duration, 1);
-      const eased    = 1 - Math.pow(1 - progress, 3);
+      const eased = 1 - Math.pow(1 - progress, 3);
       setValue(Math.round(eased * BASE));
       if (progress < 1) { raf = requestAnimationFrame(tick); }
     };
@@ -447,7 +446,7 @@ function ShootingStars() {
     const stars: Star[] = [];
 
     function resize() {
-      canvas!.width  = canvas!.offsetWidth;
+      canvas!.width = canvas!.offsetWidth;
       canvas!.height = canvas!.offsetHeight;
     }
     resize();
@@ -456,13 +455,13 @@ function ShootingStars() {
     function spawn() {
       const W = canvas!.width, H = canvas!.height;
       stars.push({
-        x:     W * Math.random(),
-        y:     H * Math.random(),
-        len:   160 + Math.random() * 120,
+        x: W * Math.random(),
+        y: H * Math.random(),
+        len: 160 + Math.random() * 120,
         speed: 420 + Math.random() * 280,
         alpha: 0,
-        born:  performance.now(),
-        life:  700 + Math.random() * 500,
+        born: performance.now(),
+        life: 700 + Math.random() * 500,
         angle: 150 + Math.random() * 120,
       });
     }
@@ -488,8 +487,8 @@ function ShootingStars() {
         const progress = age / s.life;
         // fade in first 15%, hold, fade out last 25%
         s.alpha = progress < 0.15 ? progress / 0.15
-                : progress > 0.75 ? (1 - progress) / 0.25
-                : 1;
+          : progress > 0.75 ? (1 - progress) / 0.25
+            : 1;
 
         const dist = s.speed * (age / 1000);
         const rad = (s.angle * Math.PI) / 180;
@@ -501,7 +500,7 @@ function ShootingStars() {
 
         const grd = ctx.createLinearGradient(
           s.x + dx + tailDx, s.y + dy + tailDy,
-          s.x + dx,          s.y + dy,
+          s.x + dx, s.y + dy,
         );
         grd.addColorStop(0, `rgba(99,102,241,0)`);
         grd.addColorStop(0.4, `rgba(99,102,241,${(s.alpha * 0.7).toFixed(2)})`);
@@ -541,12 +540,12 @@ function ShootingStars() {
 function Hero() {
   const heroRef = useRef<HTMLElement>(null);
   const { scrollY } = useScroll();
-  const heroY       = useTransform(scrollY, [0, 600], [0, -60]);
+  const heroY = useTransform(scrollY, [0, 600], [0, -60]);
   const heroOpacity = useTransform(scrollY, [0, 500], [1, 0]);
 
   // Mouse tracking for parallax + spotlight
-  const mouseX  = useMotionValue(0);
-  const mouseY  = useMotionValue(0);
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
   const springX = useSpring(mouseX, { stiffness: 28, damping: 22 });
   const springY = useSpring(mouseY, { stiffness: 28, damping: 22 });
   // E: storm tint fades as user scrolls
@@ -555,8 +554,8 @@ function Hero() {
   const onMouseMove = (e: React.MouseEvent<HTMLElement>) => {
     const r = heroRef.current?.getBoundingClientRect();
     if (!r) return;
-    mouseX.set((e.clientX - r.left - r.width  / 2) / r.width);
-    mouseY.set((e.clientY - r.top  - r.height / 2) / r.height);
+    mouseX.set((e.clientX - r.left - r.width / 2) / r.width);
+    mouseY.set((e.clientY - r.top - r.height / 2) / r.height);
   };
 
   return (
@@ -569,8 +568,8 @@ function Hero() {
       <motion.div
         style={{ opacity: stormOpacity }}
         className="absolute inset-0 pointer-events-none z-[1]"
-        // background set via style below to avoid Tailwind purge
-        // rgba values: soft blue-grey storm tint, noticeable but not heavy
+      // background set via style below to avoid Tailwind purge
+      // rgba values: soft blue-grey storm tint, noticeable but not heavy
       >
         <div className="absolute inset-0" style={{
           background: 'linear-gradient(160deg, rgba(100,130,190,0.35) 0%, rgba(140,160,210,0.22) 45%, rgba(180,200,230,0.10) 75%, transparent 100%)',
@@ -579,10 +578,10 @@ function Hero() {
 
       {/* A: Drifting parallax cloud layers */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none z-[2]">
-        <CloudLayer springX={springX} springY={springY} parallax={0.02}  opacity={0.55} width={640} height={240} top="2%"  left="-12%"  driftDuration={28} driftDelay={0}   driftDir="r" />
-        <CloudLayer springX={springX} springY={springY} parallax={0.015} opacity={0.45} width={520} height={200} top="8%"  right="-14%" driftDuration={36} driftDelay={-12} driftDir="l" />
-        <CloudLayer springX={springX} springY={springY} parallax={0.03}  opacity={0.50} width={440} height={170} top="58%" left="-12%"  driftDuration={22} driftDelay={-8}  driftDir="r" />
-        <CloudLayer springX={springX} springY={springY} parallax={0.025} opacity={0.42} width={360} height={140} top="64%" right="-8%"  driftDuration={30} driftDelay={-18} driftDir="l" />
+        <CloudLayer springX={springX} springY={springY} parallax={0.02} opacity={0.55} width={640} height={240} top="2%" left="-12%" driftDuration={28} driftDelay={0} driftDir="r" />
+        <CloudLayer springX={springX} springY={springY} parallax={0.015} opacity={0.45} width={520} height={200} top="8%" right="-14%" driftDuration={36} driftDelay={-12} driftDir="l" />
+        <CloudLayer springX={springX} springY={springY} parallax={0.03} opacity={0.50} width={440} height={170} top="58%" left="-12%" driftDuration={22} driftDelay={-8} driftDir="r" />
+        <CloudLayer springX={springX} springY={springY} parallax={0.025} opacity={0.42} width={360} height={140} top="64%" right="-8%" driftDuration={30} driftDelay={-18} driftDir="l" />
       </div>
 
       {/* Dot grid */}
@@ -671,11 +670,11 @@ function Hero() {
               {/* Sidebar */}
               <div className="w-40 bg-stone-50 border-r border-stone-100 p-2.5 space-y-1 flex-shrink-0">
                 {[
-                  { label: 'Dashboard',  active: true },
-                  { label: 'Analytics',  active: false },
-                  { label: 'Actions',    active: false },
-                  { label: 'Autopilot',  active: false },
-                  { label: 'Budgets',    active: false },
+                  { label: 'Dashboard', active: true },
+                  { label: 'Analytics', active: false },
+                  { label: 'Actions', active: false },
+                  { label: 'Autopilot', active: false },
+                  { label: 'Budgets', active: false },
                 ].map(item => (
                   <div key={item.label} className={`h-7 rounded-lg flex items-center px-2.5 ${item.active ? 'bg-blue-600' : ''}`}>
                     <span className={`text-[10px] font-semibold ${item.active ? 'text-white' : 'text-stone-400'}`}>{item.label}</span>
@@ -686,9 +685,9 @@ function Hero() {
               <div className="flex-1 p-4 min-w-0">
                 <div className="grid grid-cols-3 gap-3 mb-4">
                   {[
-                    { label: 'Total Spend', v: '$24,830', accent: 'border-blue-100 bg-blue-50',     labelColor: 'text-blue-400' },
-                    { label: 'Saved',       v: '$4,200',  accent: 'border-green-100 bg-green-50',   labelColor: 'text-green-400' },
-                    { label: 'Anomalies',   v: '3',       accent: 'border-orange-100 bg-orange-50', labelColor: 'text-orange-400' },
+                    { label: 'Total Spend', v: '$24,830', accent: 'border-blue-100 bg-blue-50', labelColor: 'text-blue-400' },
+                    { label: 'Saved', v: '$4,200', accent: 'border-green-100 bg-green-50', labelColor: 'text-green-400' },
+                    { label: 'Anomalies', v: '3', accent: 'border-orange-100 bg-orange-50', labelColor: 'text-orange-400' },
                   ].map(c => (
                     <div key={c.label} className={`${c.accent} border rounded-xl p-3`}>
                       <p className={`text-[9px] font-semibold uppercase tracking-wide mb-1.5 ${c.labelColor}`}>{c.label}</p>
@@ -738,7 +737,7 @@ function ProvidersStrip() {
           {/* Amazon AWS */}
           <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 dark:text-gray-500 dark:hover:text-gray-300 transition-colors group">
             <svg className="h-6 w-6" viewBox="0 0 80 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M22.9 20.6c0 .8.1 1.4.2 1.9.2.4.4.9.8 1.4.1.2.2.4.2.5 0 .2-.1.4-.4.6l-1.4 1c-.2.1-.4.2-.5.2-.2 0-.4-.1-.6-.3-.3-.3-.5-.6-.7-1-.2-.4-.4-.8-.6-1.3-1.5 1.8-3.4 2.7-5.6 2.7-1.6 0-2.9-.5-3.8-1.4-.9-.9-1.4-2.1-1.4-3.6 0-1.6.6-2.9 1.7-3.8 1.1-.9 2.6-1.4 4.5-1.4.6 0 1.3.1 2 .2.7.1 1.4.3 2.2.5v-1.4c0-1.4-.3-2.4-.9-3-.6-.6-1.6-.9-3-.9-.7 0-1.3.1-2 .3-.7.2-1.3.4-2 .7-.3.1-.5.2-.6.2-.2 0-.3-.1-.3-.4v-1.1c0-.3 0-.4.2-.5.2-.1.4-.3.8-.4.7-.3 1.4-.5 2.3-.7.9-.2 1.8-.3 2.8-.3 2.1 0 3.6.5 4.6 1.4 1 .9 1.5 2.4 1.5 4.3v5.6zm-7.7 2.9c.6 0 1.3-.1 2-.4.7-.3 1.3-.7 1.8-1.4.3-.4.5-.8.6-1.3.1-.5.2-1.1.2-1.8v-.9c-.5-.1-1.1-.2-1.7-.3-.6-.1-1.2-.1-1.8-.1-1.2 0-2.1.2-2.7.7-.6.5-.9 1.2-.9 2.1 0 .8.2 1.5.7 1.9.4.4 1 .5 1.8.5zm14.7 2c-.3 0-.5-.1-.6-.2-.1-.1-.3-.4-.4-.7l-4.5-14.9c-.1-.4-.2-.6-.2-.8 0-.3.1-.4.4-.4h1.8c.3 0 .5.1.7.2.1.1.2.4.3.7l3.2 12.7 3-12.7c.1-.4.2-.6.3-.7.1-.1.4-.2.7-.2h1.4c.3 0 .5.1.7.2.1.1.2.4.3.7l3 12.8 3.3-12.8c.1-.4.2-.6.3-.7.1-.1.4-.2.7-.2h1.7c.3 0 .4.1.4.4 0 .1 0 .2-.1.3 0 .1-.1.3-.2.6l-4.6 14.9c-.1.4-.3.6-.4.7-.1.1-.3.2-.6.2h-1.5c-.3 0-.5-.1-.7-.2-.1-.1-.2-.4-.3-.7l-3-12.3-3 12.3c-.1.4-.2.6-.3.7-.1.1-.4.2-.7.2h-1.5zm24.6.5c-.9 0-1.8-.1-2.7-.3-.9-.2-1.5-.4-2-.7-.3-.2-.5-.4-.5-.6v-1.1c0-.3.1-.4.4-.4.1 0 .2 0 .4.1l.6.3c.8.4 1.7.7 2.6.9.9.2 1.8.3 2.8.3 1.4 0 2.5-.3 3.3-.8.8-.5 1.2-1.2 1.2-2.2 0-.6-.2-1.1-.6-1.5-.4-.4-1.2-.8-2.2-1.1l-3.2-1c-1.6-.5-2.8-1.2-3.5-2.2-.7-1-1.1-2.1-1.1-3.3 0-1 .2-1.8.6-2.6.4-.7 1-1.3 1.7-1.8.7-.5 1.5-.8 2.4-1.1.9-.2 1.9-.3 2.9-.3.5 0 1 0 1.6.1.5.1 1 .2 1.5.3.4.1.8.2 1.2.4.4.1.7.3.8.4.2.1.3.2.4.3.1.1.1.3.1.5v1c0 .3-.1.5-.4.5-.1 0-.4-.1-.7-.3-.9-.4-2-.6-3.3-.6-1.3 0-2.2.2-2.9.7-.7.5-1 1.1-1 2 0 .6.2 1.1.7 1.5.4.4 1.3.8 2.5 1.2l3.1 1c1.6.5 2.7 1.2 3.4 2.1.7.9 1 1.9 1 3.1 0 1-.2 1.9-.7 2.7-.4.8-1 1.4-1.8 2-.7.5-1.6.9-2.6 1.2-1.1.2-2.1.4-3.2.4z" fill="currentColor"/>
+              <path d="M22.9 20.6c0 .8.1 1.4.2 1.9.2.4.4.9.8 1.4.1.2.2.4.2.5 0 .2-.1.4-.4.6l-1.4 1c-.2.1-.4.2-.5.2-.2 0-.4-.1-.6-.3-.3-.3-.5-.6-.7-1-.2-.4-.4-.8-.6-1.3-1.5 1.8-3.4 2.7-5.6 2.7-1.6 0-2.9-.5-3.8-1.4-.9-.9-1.4-2.1-1.4-3.6 0-1.6.6-2.9 1.7-3.8 1.1-.9 2.6-1.4 4.5-1.4.6 0 1.3.1 2 .2.7.1 1.4.3 2.2.5v-1.4c0-1.4-.3-2.4-.9-3-.6-.6-1.6-.9-3-.9-.7 0-1.3.1-2 .3-.7.2-1.3.4-2 .7-.3.1-.5.2-.6.2-.2 0-.3-.1-.3-.4v-1.1c0-.3 0-.4.2-.5.2-.1.4-.3.8-.4.7-.3 1.4-.5 2.3-.7.9-.2 1.8-.3 2.8-.3 2.1 0 3.6.5 4.6 1.4 1 .9 1.5 2.4 1.5 4.3v5.6zm-7.7 2.9c.6 0 1.3-.1 2-.4.7-.3 1.3-.7 1.8-1.4.3-.4.5-.8.6-1.3.1-.5.2-1.1.2-1.8v-.9c-.5-.1-1.1-.2-1.7-.3-.6-.1-1.2-.1-1.8-.1-1.2 0-2.1.2-2.7.7-.6.5-.9 1.2-.9 2.1 0 .8.2 1.5.7 1.9.4.4 1 .5 1.8.5zm14.7 2c-.3 0-.5-.1-.6-.2-.1-.1-.3-.4-.4-.7l-4.5-14.9c-.1-.4-.2-.6-.2-.8 0-.3.1-.4.4-.4h1.8c.3 0 .5.1.7.2.1.1.2.4.3.7l3.2 12.7 3-12.7c.1-.4.2-.6.3-.7.1-.1.4-.2.7-.2h1.4c.3 0 .5.1.7.2.1.1.2.4.3.7l3 12.8 3.3-12.8c.1-.4.2-.6.3-.7.1-.1.4-.2.7-.2h1.7c.3 0 .4.1.4.4 0 .1 0 .2-.1.3 0 .1-.1.3-.2.6l-4.6 14.9c-.1.4-.3.6-.4.7-.1.1-.3.2-.6.2h-1.5c-.3 0-.5-.1-.7-.2-.1-.1-.2-.4-.3-.7l-3-12.3-3 12.3c-.1.4-.2.6-.3.7-.1.1-.4.2-.7.2h-1.5zm24.6.5c-.9 0-1.8-.1-2.7-.3-.9-.2-1.5-.4-2-.7-.3-.2-.5-.4-.5-.6v-1.1c0-.3.1-.4.4-.4.1 0 .2 0 .4.1l.6.3c.8.4 1.7.7 2.6.9.9.2 1.8.3 2.8.3 1.4 0 2.5-.3 3.3-.8.8-.5 1.2-1.2 1.2-2.2 0-.6-.2-1.1-.6-1.5-.4-.4-1.2-.8-2.2-1.1l-3.2-1c-1.6-.5-2.8-1.2-3.5-2.2-.7-1-1.1-2.1-1.1-3.3 0-1 .2-1.8.6-2.6.4-.7 1-1.3 1.7-1.8.7-.5 1.5-.8 2.4-1.1.9-.2 1.9-.3 2.9-.3.5 0 1 0 1.6.1.5.1 1 .2 1.5.3.4.1.8.2 1.2.4.4.1.7.3.8.4.2.1.3.2.4.3.1.1.1.3.1.5v1c0 .3-.1.5-.4.5-.1 0-.4-.1-.7-.3-.9-.4-2-.6-3.3-.6-1.3 0-2.2.2-2.9.7-.7.5-1 1.1-1 2 0 .6.2 1.1.7 1.5.4.4 1.3.8 2.5 1.2l3.1 1c1.6.5 2.7 1.2 3.4 2.1.7.9 1 1.9 1 3.1 0 1-.2 1.9-.7 2.7-.4.8-1 1.4-1.8 2-.7.5-1.6.9-2.6 1.2-1.1.2-2.1.4-3.2.4z" fill="currentColor" />
               <path d="M68.5 35.5c-7.7 5.7-18.9 8.7-28.5 8.7-13.5 0-25.6-5-34.8-13.3-.7-.6-.1-1.5.8-1 9.9 5.8 22.2 9.2 34.8 9.2 8.5 0 17.9-1.8 26.5-5.4 1.3-.6 2.4.8 1.2 1.8z" fill="#F90" />
               <path d="M71.6 31.9c-1-.3-6.5-.3-9.9.4-.3.1-.4-.3-.1-.5 2.1-1.4 5.5-2 9.4-1.6.5.1.6.7.6 1.7z" fill="#F90" />
             </svg>
@@ -748,8 +747,8 @@ function ProvidersStrip() {
           {/* Google Cloud */}
           <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 dark:text-gray-500 dark:hover:text-gray-300 transition-colors group">
             <svg className="h-5 w-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-              <path d="M12.19 2.38a9.344 9.344 0 0 0-9.234 6.893C.9 9.703-.055 11.865.005 14.29A7.66 7.66 0 0 0 7.625 22h12.481a6.944 6.944 0 0 0 6.946-6.175 7.04 7.04 0 0 0-3.12-6.535c.027-.242.046-.484.046-.73a7.2 7.2 0 0 0-11.788-5.562z" fill="#4285F4"/>
-              <path d="M12.19 2.38c3.98 0 7.2 3.22 7.2 7.2 0 .246-.019.488-.046.73a7.04 7.04 0 0 1 3.12 6.535A6.944 6.944 0 0 1 15.52 23H12v-1h3.52a5.944 5.944 0 0 0 5.95-5.292 6.04 6.04 0 0 0-2.814-5.66l-.43-.263.07-.503c.034-.244.054-.489.054-.732 0-3.425-2.775-6.2-6.2-6.2a6.2 6.2 0 0 0-5.992 4.614l-.179.672-.688-.079a5.34 5.34 0 0 0-.594-.033 5.66 5.66 0 0 0-5.655 5.339A6.66 6.66 0 0 0 7.625 21H12v1H7.625A7.66 7.66 0 0 1 0 14.29C-.055 11.865.9 9.703 2.956 9.273A9.344 9.344 0 0 1 12.19 2.38z" fill="#34A853"/>
+              <path d="M12.19 2.38a9.344 9.344 0 0 0-9.234 6.893C.9 9.703-.055 11.865.005 14.29A7.66 7.66 0 0 0 7.625 22h12.481a6.944 6.944 0 0 0 6.946-6.175 7.04 7.04 0 0 0-3.12-6.535c.027-.242.046-.484.046-.73a7.2 7.2 0 0 0-11.788-5.562z" fill="#4285F4" />
+              <path d="M12.19 2.38c3.98 0 7.2 3.22 7.2 7.2 0 .246-.019.488-.046.73a7.04 7.04 0 0 1 3.12 6.535A6.944 6.944 0 0 1 15.52 23H12v-1h3.52a5.944 5.944 0 0 0 5.95-5.292 6.04 6.04 0 0 0-2.814-5.66l-.43-.263.07-.503c.034-.244.054-.489.054-.732 0-3.425-2.775-6.2-6.2-6.2a6.2 6.2 0 0 0-5.992 4.614l-.179.672-.688-.079a5.34 5.34 0 0 0-.594-.033 5.66 5.66 0 0 0-5.655 5.339A6.66 6.66 0 0 0 7.625 21H12v1H7.625A7.66 7.66 0 0 1 0 14.29C-.055 11.865.9 9.703 2.956 9.273A9.344 9.344 0 0 1 12.19 2.38z" fill="#34A853" />
             </svg>
             <span className="text-sm font-semibold">Google Cloud</span>
           </div>
@@ -757,7 +756,7 @@ function ProvidersStrip() {
           {/* Microsoft Azure */}
           <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 dark:text-gray-500 dark:hover:text-gray-300 transition-colors group">
             <svg className="h-5 w-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-              <path d="M13.05 4.24L6.56 19.05l11.59.01-2.82-3.49a328.54 328.54 0 0 1-3.28-4.11c1.16-.83 4.97-5.55 5.79-6.63L13.05 4.24zm-2.33.21L4.35 7.87 1 18.4l4.8.01c-.02-.57 3.02-7.67 4.92-13.96zM11.72 4.45l.3 1.03-.3-1.03z" fill="#0078D4"/>
+              <path d="M13.05 4.24L6.56 19.05l11.59.01-2.82-3.49a328.54 328.54 0 0 1-3.28-4.11c1.16-.83 4.97-5.55 5.79-6.63L13.05 4.24zm-2.33.21L4.35 7.87 1 18.4l4.8.01c-.02-.57 3.02-7.67 4.92-13.96zM11.72 4.45l.3 1.03-.3-1.03z" fill="#0078D4" />
             </svg>
             <span className="text-sm font-semibold">Microsoft Azure</span>
           </div>
@@ -765,7 +764,7 @@ function ProvidersStrip() {
           {/* DigitalOcean */}
           <div className="flex items-center gap-2.5 text-stone-400 hover:text-stone-600 dark:text-gray-500 dark:hover:text-gray-300 transition-colors group">
             <svg className="h-5 w-5" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-              <path d="M12.04 0C5.408 0 .04 5.367.04 12c0 6.628 5.368 12 11.998 12 6.632 0 12-5.372 12-12 0-6.633-5.368-12-12-12zm0 21.588v-3.744c3.217 0 5.756-3.264 4.484-6.628-.46-1.208-1.44-2.19-2.65-2.65-3.36-1.272-6.626 1.267-6.626 4.483H3.508C3.508 7.38 8.303 2.924 14.004 3.42c4.18.364 7.61 3.796 7.974 7.975.496 5.7-3.96 10.494-9.938 10.194z" fill="#0080FF"/>
+              <path d="M12.04 0C5.408 0 .04 5.367.04 12c0 6.628 5.368 12 11.998 12 6.632 0 12-5.372 12-12 0-6.633-5.368-12-12-12zm0 21.588v-3.744c3.217 0 5.756-3.264 4.484-6.628-.46-1.208-1.44-2.19-2.65-2.65-3.36-1.272-6.626 1.267-6.626 4.483H3.508C3.508 7.38 8.303 2.924 14.004 3.42c4.18.364 7.61 3.796 7.974 7.975.496 5.7-3.96 10.494-9.938 10.194z" fill="#0080FF" />
             </svg>
             <span className="text-sm font-semibold">DigitalOcean</span>
           </div>
@@ -1028,10 +1027,10 @@ function Features() {
 /* ─── How It Works ───────────────────────────────────────────────────── */
 const HOW_STEPS = [
   { num: '01', title: 'Connect your cloud account', desc: '2 minutes. Read-only IAM role. We never touch your infra without approval.', color: 'text-blue-200', icon: Cloud, iconCls: 'bg-blue-50 text-blue-600', hoverBorder: 'hover:border-blue-300 dark:hover:border-blue-600', shadow: '0 16px 40px rgba(96,165,250,0.22)' },
-  { num: '02', title: 'Flareo scans for waste',      desc: 'Our engine analyzes idle resources, reserved instance gaps, and rightsizing across every account.', color: 'text-violet-200', icon: TrendingDown, iconCls: 'bg-violet-50 text-violet-600', hoverBorder: 'hover:border-violet-300 dark:hover:border-violet-600', shadow: '0 16px 40px rgba(167,139,250,0.22)' },
-  { num: '03', title: 'See exactly what\'s wrong',   desc: 'Every recommendation includes evidence — resource ID, last activity, daily waste, and a confidence score.', color: 'text-amber-200', icon: BarChart3, iconCls: 'bg-amber-50 text-amber-600', hoverBorder: 'hover:border-amber-300 dark:hover:border-amber-600', shadow: '0 16px 40px rgba(251,191,36,0.22)' },
-  { num: '04', title: 'Approve once. Done.',         desc: 'Click approve and Flareo executes. Or set Autopilot — it handles routine cleanup automatically.', color: 'text-green-200', icon: ShieldCheck, iconCls: 'bg-green-50 text-green-600', hoverBorder: 'hover:border-green-300 dark:hover:border-green-600', shadow: '0 16px 40px rgba(52,211,153,0.22)' },
-  { num: '05', title: 'Watch savings compound',      desc: 'Every dollar recovered is tracked on your dashboard. Every action is logged, reversible, and audited.', color: 'text-rose-200', icon: FileText, iconCls: 'bg-rose-50 text-rose-600', hoverBorder: 'hover:border-rose-300 dark:hover:border-rose-600', shadow: '0 16px 40px rgba(251,113,133,0.22)' },
+  { num: '02', title: 'Flareo scans for waste', desc: 'Our engine analyzes idle resources, reserved instance gaps, and rightsizing across every account.', color: 'text-violet-200', icon: TrendingDown, iconCls: 'bg-violet-50 text-violet-600', hoverBorder: 'hover:border-violet-300 dark:hover:border-violet-600', shadow: '0 16px 40px rgba(167,139,250,0.22)' },
+  { num: '03', title: 'See exactly what\'s wrong', desc: 'Every recommendation includes evidence — resource ID, last activity, daily waste, and a confidence score.', color: 'text-amber-200', icon: BarChart3, iconCls: 'bg-amber-50 text-amber-600', hoverBorder: 'hover:border-amber-300 dark:hover:border-amber-600', shadow: '0 16px 40px rgba(251,191,36,0.22)' },
+  { num: '04', title: 'Approve once. Done.', desc: 'Click approve and Flareo executes. Or set Autopilot — it handles routine cleanup automatically.', color: 'text-green-200', icon: ShieldCheck, iconCls: 'bg-green-50 text-green-600', hoverBorder: 'hover:border-green-300 dark:hover:border-green-600', shadow: '0 16px 40px rgba(52,211,153,0.22)' },
+  { num: '05', title: 'Watch savings compound', desc: 'Every dollar recovered is tracked on your dashboard. Every action is logged, audited, and reversible where possible.', color: 'text-rose-200', icon: FileText, iconCls: 'bg-rose-50 text-rose-600', hoverBorder: 'hover:border-rose-300 dark:hover:border-rose-600', shadow: '0 16px 40px rgba(251,113,133,0.22)' },
 ];
 
 function HowItWorks() {
@@ -1079,10 +1078,10 @@ function HowItWorks() {
 
 /* ─── Use Cases ──────────────────────────────────────────────────────── */
 const USE_CASE_PAINS = [
-  { role: 'Startup CTO',           pain: '"We\'re spending $12k/month on AWS. I have no idea where it goes."',   badge: 'bg-blue-100 text-blue-700' },
-  { role: 'Engineering Team',      pain: '"Someone left a GPU instance running for 6 weeks."',                    badge: 'bg-green-100 text-green-700' },
-  { role: 'Finance / FinOps',      pain: '"The cloud bill is different every month. I can\'t forecast it."',      badge: 'bg-violet-100 text-violet-700' },
-  { role: 'Scale-up / Platform',   pain: '"We have 14 AWS accounts. Nobody has full visibility."',                badge: 'bg-orange-100 text-orange-700' },
+  { role: 'Startup CTO', pain: '"We\'re spending $12k/month on AWS. I have no idea where it goes."', badge: 'bg-blue-100 text-blue-700' },
+  { role: 'Engineering Team', pain: '"Someone left a GPU instance running for 6 weeks."', badge: 'bg-green-100 text-green-700' },
+  { role: 'Finance / FinOps', pain: '"The cloud bill is different every month. I can\'t forecast it."', badge: 'bg-violet-100 text-violet-700' },
+  { role: 'Scale-up / Platform', pain: '"We have 14 AWS accounts. Nobody has full visibility."', badge: 'bg-orange-100 text-orange-700' },
 ];
 
 function UseCases() {
@@ -1121,7 +1120,7 @@ function UseCases() {
 const RESULT_STATS = [
   { value: '32%', label: 'Average cloud spend reduction in first 90 days', color: 'text-blue-600' },
   { value: '4.2h', label: 'From connect to first recommendation', color: 'text-violet-600' },
-  { value: '$0', label: 'Cost of mistakes — every action is reversible', color: 'text-green-600' },
+  { value: '$0', label: 'Cost of mistakes — many actions are reversible', color: 'text-green-600' },
 ];
 
 function Results() {
@@ -1234,11 +1233,10 @@ function Pricing() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
           {plans.map((plan, i) => (
             <FadeUp key={plan.name} delay={i * 0.1}>
-              <div className={`relative rounded-2xl p-8 h-full flex flex-col ${
-                plan.highlighted
+              <div className={`relative rounded-2xl p-8 h-full flex flex-col ${plan.highlighted
                   ? 'bg-stone-900 text-white ring-2 ring-stone-900 shadow-2xl shadow-stone-900/25'
                   : 'bg-white dark:bg-gray-900 border border-stone-200 dark:border-gray-700'
-              }`}>
+                }`}>
                 {plan.highlighted && (
                   <div className="absolute -top-3.5 inset-x-0 flex justify-center">
                     <span className="bg-blue-600 text-white text-[11px] font-bold px-4 py-1 rounded-full">Most popular</span>
@@ -1270,11 +1268,10 @@ function Pricing() {
                 </ul>
 
                 <Link href="/register"
-                  className={`block text-center text-sm font-semibold py-3 rounded-full transition-colors ${
-                    plan.highlighted
+                  className={`block text-center text-sm font-semibold py-3 rounded-full transition-colors ${plan.highlighted
                       ? 'bg-blue-600 text-white hover:bg-blue-500'
                       : 'bg-stone-900 text-white hover:bg-stone-700'
-                  }`}>
+                    }`}>
                   {plan.cta}
                 </Link>
               </div>
