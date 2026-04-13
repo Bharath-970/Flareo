@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { CloudProvider } from '@flareo/shared';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { useToast } from '@/components/ui/Toaster';
 import { useAuthStore } from '@/store/auth.store';
 import { formatCurrency } from '@/lib/utils';
 import {
@@ -25,6 +26,7 @@ interface Recommendation {
   status: 'OPEN' | 'IN_PROGRESS' | 'APPLIED' | 'DISMISSED';
   currency: string;
   cloudAccount: { name: string; provider: string };
+  metadata?: Record<string, any>;
 }
 
 const effortColor: Record<string, string> = {
@@ -50,65 +52,33 @@ interface ActionGuide {
   cli?: string;
 }
 
-// Helper to infer AWS region from recommendation details
-function inferAwsRegion(rec: Recommendation): string | null {
-  if (rec.region && rec.region.trim()) return rec.region.trim();
-
-  // Prefer region parsed from ARN resource IDs when available.
-  const arnRegion = rec.resourceId?.match(/^arn:[^:]+:[^:]*:([a-z0-9-]+):/i)?.[1];
-  if (arnRegion) return arnRegion.toLowerCase();
-
-  // Fallback: try extracting a standard AWS region token from text.
-  const text = `${rec.title} ${rec.description}`;
-  const textRegion = text.match(/\b([a-z]{2}-[a-z]+-\d)\b/i)?.[1];
-  if (textRegion) return textRegion.toLowerCase();
-
-  return null;
+// Use structured data from recommendation metadata
+function getEffectiveRegion(rec: Recommendation): string | null {
+  return rec.metadata?.region ?? rec.region ?? null;
 }
 
-// Helper to infer GCP zone from recommendation details
-function inferGcpZone(rec: Recommendation): string | null {
-  if (rec.region && rec.region.trim()) return rec.region.trim(); // GCP uses zones for compute
-  const text = `${rec.title} ${rec.description}`;
-  const zoneMatch = text.match(/\b([a-z]{2,}-[a-z]+-\d-[a-z])\b/i)?.[1]; // e.g., us-central1-a
-  if (zoneMatch) return zoneMatch.toLowerCase();
-  return null;
+function getEffectiveZone(rec: Recommendation): string | null {
+  return rec.metadata?.zone ?? rec.metadata?.region ?? rec.region ?? null;
 }
 
-// Helper to infer Azure resource group from recommendation details
-function inferAzureResourceGroup(rec: Recommendation): string | null {
-  // Azure resource IDs often contain resource groups
-  const rgMatch = rec.resourceId?.match(/\/resourceGroups\/([^\/]+)\//i)?.[1];
-  if (rgMatch) return rgMatch;
-  const text = `${rec.title} ${rec.description}`;
-  const textRgMatch = text.match(/resource group: ([a-zA-Z0-9_-]+)/i)?.[1];
-  if (textRgMatch) return textRgMatch;
-  return null;
-}
-
-// Helper to infer DigitalOcean region from recommendation details
-function inferDoRegion(rec: Recommendation): string | null {
-  if (rec.region && rec.region.trim()) return rec.region.trim();
-  const text = `${rec.title} ${rec.description}`;
-  const regionMatch = text.match(/\b(nyc\d|sfo\d|lon\d|fra\d|sgp\d|blr\d|tor\d)\b/i)?.[1];
-  if (regionMatch) return regionMatch.toLowerCase();
-  return null;
+function getEffectiveResourceGroup(rec: Recommendation): string | null {
+  return rec.metadata?.resourceGroup ?? null;
 }
 
 function withAwsRegion(command: string, rec: Recommendation): string {
-  const region = inferAwsRegion(rec);
+  const region = getEffectiveRegion(rec);
   if (region) return `${command} --region ${region}`;
   return `${command} --region <YOUR_REGION>\n# Replace <YOUR_REGION> with the resource's AWS region`;
 }
 
 function withGcpZone(command: string, rec: Recommendation): string {
-  const zone = inferGcpZone(rec);
+  const zone = getEffectiveZone(rec);
   if (zone) return `${command} --zone=${zone}`;
   return `${command} --zone=<YOUR_ZONE>\n# Replace <YOUR_ZONE> with the resource's GCP zone`;
 }
 
 function withAzureRgAndVmName(command: string, rec: Recommendation): string {
-  const rg = inferAzureResourceGroup(rec);
+  const rg = getEffectiveResourceGroup(rec);
   const vmName = rec.resourceId?.split('/').pop(); // Assuming resourceId is VM name or ends with it
   if (rg && vmName) return `${command} --resource-group ${rg} --name ${vmName}`;
   return `${command} --resource-group <RESOURCE_GROUP> --name <VM_NAME>\n# Replace with actual resource group and VM name`;
@@ -337,7 +307,7 @@ function getActionGuide(rec: Recommendation): ActionGuide {
           'Type "Yes" to confirm',
           'Return here and click "Mark as applied"',
         ],
-        cli: `az disk delete --resource-group <RESOURCE_GROUP> --name <DISK_NAME>`, // Need to infer RG and disk name
+        cli: `az disk delete --resource-group ${getEffectiveResourceGroup(rec) ?? '<RESOURCE_GROUP>'} --name ${rec.resourceId?.split('/').pop() ?? '<DISK_NAME>'}`,
       };
     }
     if (t === 'RIGHTSIZING' && title.includes('virtual machine')) {
@@ -471,12 +441,14 @@ const IAM_POLICY_JSON = `{
 
 function ApplyModal({
   rec,
-  onConfirm,
+  onExecute,
+  onMarkApplied,
   onClose,
   isPending,
 }: {
   rec: Recommendation;
-  onConfirm: () => void;
+  onExecute: () => void;
+  onMarkApplied: () => void;
   onClose: () => void;
   isPending: boolean;
 }) {
@@ -579,34 +551,43 @@ function ApplyModal({
 
           {/* Note */}
           <p className="text-xs text-stone-400 bg-stone-50 rounded-xl px-4 py-3 dark:bg-gray-800 dark:text-gray-400">
-            Flareo does not execute changes directly. Apply the change
-            manually using the steps above, then confirm below so we can track your savings.
+            Flareo can execute this change for you automatically. Choose "Execute with Flareo" to queue the action, or apply it yourself and choose "Mark as applied".
           </p>
         </div>
 
         {/* Footer */}
-        <div className="flex items-center gap-3 px-6 py-4 border-t border-stone-100 bg-stone-50 rounded-b-2xl">
+        <div className="flex flex-col gap-3 px-6 py-6 border-t border-stone-100 bg-stone-50 rounded-b-2xl">
           <button
-            onClick={onClose}
-            className="flex-1 px-4 py-2.5 border border-stone-200 rounded-xl text-sm font-semibold text-stone-700 hover:bg-white transition-all"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={onConfirm}
+            onClick={onExecute}
             disabled={isPending}
-            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-xl text-sm font-semibold transition-all disabled:opacity-60"
+            className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold transition-all disabled:opacity-60 shadow-lg shadow-blue-100"
           >
             {isPending ? (
               <div className="h-4 w-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
             ) : (
               <>
-                <CheckCircle className="h-4 w-4" />
-                Mark as applied
+                <Zap className="h-4 w-4 fill-current" />
+                Execute with Flareo
                 <ArrowRight className="h-3.5 w-3.5" />
               </>
             )}
           </button>
+          
+          <div className="flex items-center gap-3">
+            <button
+              onClick={onClose}
+              className="flex-1 px-4 py-2.5 border border-stone-200 rounded-xl text-sm font-semibold text-stone-700 hover:bg-white transition-all"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={onMarkApplied}
+              disabled={isPending}
+              className="flex-1 px-4 py-2.5 border border-green-200 bg-green-50 text-green-700 rounded-xl text-sm font-semibold hover:bg-green-100 transition-all disabled:opacity-60"
+            >
+              Mark as applied manually
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -617,6 +598,7 @@ export default function RecommendationsPage() {
   const { organization } = useAuthStore();
   const currency = organization?.currency ?? 'INR';
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [applyingRec, setApplyingRec] = useState<Recommendation | null>(null);
   const [effortFilter, setEffortFilter] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'savings' | 'priority'>('priority');
@@ -636,11 +618,35 @@ export default function RecommendationsPage() {
   const updateMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: string }) =>
       api.patch(`/recommendations/${id}/status`, { status }),
-    onSuccess: () => {
+    onSuccess: (_, variables) => {
       void queryClient.invalidateQueries({ queryKey: ['recommendations'] });
+      if (variables.status === 'DISMISSED') {
+        toast.success('Recommendation dismissed');
+      } else if (variables.status === 'APPLIED') {
+        toast.success('Resource marked as optimized');
+      }
       setApplyingRec(null);
     },
-    onError: () => setApplyingRec(null),
+    onError: (err: any) => {
+      const msg = err.response?.data?.message ?? 'Operation failed';
+      toast.error(msg);
+      setApplyingRec(null);
+    },
+  });
+
+  const executeMutation = useMutation({
+    mutationFn: (id: string) => api.post(`/cloud-actions/execute-recommendation/${id}`),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['recommendations'] });
+      void queryClient.invalidateQueries({ queryKey: ['cloud-actions'] });
+      toast.success('Action queued successfully');
+      setApplyingRec(null);
+    },
+    onError: (err: any) => {
+      const msg = err.response?.data?.message ?? 'Failed to queue action';
+      toast.error(msg);
+      setApplyingRec(null);
+    },
   });
 
   const filteredRecs = useMemo(() => {
@@ -782,9 +788,10 @@ export default function RecommendationsPage() {
       {applyingRec && (
         <ApplyModal
           rec={applyingRec}
-          onConfirm={() => updateMutation.mutate({ id: applyingRec.id, status: 'APPLIED' })}
+          onExecute={() => executeMutation.mutate(applyingRec.id)}
+          onMarkApplied={() => updateMutation.mutate({ id: applyingRec.id, status: 'APPLIED' })}
           onClose={() => setApplyingRec(null)}
-          isPending={updateMutation.isPending}
+          isPending={executeMutation.isPending || updateMutation.isPending}
         />
       )}
     </div>

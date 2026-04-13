@@ -10,6 +10,17 @@ import { DoActionsProvider } from './providers/do-actions.provider';
 import { AwsProvider } from '../cloud-accounts/providers/aws.provider'; // Import AwsProvider
 import { CloudProvider, NotificationType, CloudActionType } from '@flareo/shared';
 
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  INR: '₹',
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+};
+
+function getCurrencySymbol(code: string): string {
+  return CURRENCY_SYMBOLS[code] || code;
+}
+
 interface ActionJobData {
   actionId: string;
   isRollback?: boolean;
@@ -33,15 +44,29 @@ export class CloudActionsProcessor {
   async processAction(job: Job<ActionJobData>): Promise<void> {
     const { actionId, isRollback = false } = job.data;
     const action = await this.service.findById(actionId);
-
-    // READ_ONLY guard
-    if (action.cloudAccount.permissionLevel === 'READ_ONLY') {
-      throw new Error('This cloud account has read-only permissions. Upgrade permissions in Settings → Cloud Accounts.');
+    if (!action) {
+      this.logger.error(`Action ${actionId} not found in database.`);
+      return;
     }
 
-    this.logger.log(`${isRollback ? 'Rolling back' : 'Executing'} action ${actionId}: ${action.type} on ${action.resourceId}`);
-
     try {
+      // Killswitch check: If autopilot was disabled OR paused while this job was in queue
+      const org = action.cloudAccount.organization;
+      const isPaused = org.autopilotPausedAt && org.autopilotPausedAt > action.createdAt;
+      if ((org.autoApproveMode === 'DISABLED' || isPaused) && !action.approvedBy) {
+        this.logger.warn(
+          `Aborting autopilot action ${actionId} for org ${action.cloudAccount.organizationId} due to Kill Switch or Pause.`,
+        );
+        return;
+      }
+
+      // READ_ONLY guard
+      if (action.cloudAccount.permissionLevel === 'READ_ONLY') {
+        throw new Error('This cloud account has read-only permissions. Upgrade permissions in Settings → Cloud Accounts.');
+      }
+
+      this.logger.log(`${isRollback ? 'Rolling back' : 'Executing'} action ${actionId}: ${action.type} on ${action.resourceId}`);
+
       const rawCreds = await this.cloudAccountsService.getDecryptedCredentials(
         action.cloudAccountId,
         action.cloudAccount.organizationId,
@@ -49,17 +74,22 @@ export class CloudActionsProcessor {
       if (!rawCreds) throw new Error(`No credentials found for cloud account ${action.cloudAccountId}`);
       const credentials = rawCreds as Record<string, string>;
 
-      const region = action.region ?? 'us-east-1';
+      const region = action.region;
+      if (!region && action.cloudAccount.provider === CloudProvider.AWS) {
+        throw new Error(`Region is required for AWS action ${action.type} on ${action.resourceId}`);
+      }
 
       if (action.cloudAccount.provider === CloudProvider.AWS) {
-        await this.executeAwsAction(action.type as CloudActionType, credentials, action.resourceId, region, action.metadata as Record<string, string> | null, isRollback);
+        await this.executeAwsAction(action.type as CloudActionType, credentials, action.resourceId, region!, action.metadata as Record<string, string> | null, isRollback);
       } else if (action.cloudAccount.provider === CloudProvider.GCP) {
-        await this.executeGcpAction(action.type as CloudActionType, credentials, action.resourceId, region, action.metadata as Record<string, string> | null, isRollback);
+        await this.executeGcpAction(action.type as CloudActionType, credentials, action.resourceId, region || '', action.metadata as Record<string, string> | null, isRollback);
       } else if (action.cloudAccount.provider === CloudProvider.AZURE) {
         await this.executeAzureAction(action.type as CloudActionType, credentials, action.resourceId, action.metadata as Record<string, string> | null, isRollback);
       } else if (action.cloudAccount.provider === CloudProvider.DIGITALOCEAN) {
         await this.executeDoAction(action.type as CloudActionType, credentials, action.resourceId, action.metadata as Record<string, string> | null, isRollback);
       }
+
+      const symbol = getCurrencySymbol(action.cloudAccount.organization.currency);
 
       if (!isRollback) {
         await this.service.markExecuted(actionId);
@@ -69,8 +99,8 @@ export class CloudActionsProcessor {
         await this.service.createInAppNotification(
           action.cloudAccount.organizationId,
           NotificationType.CLOUD_ACTION_EXECUTED,
-          `✅ Saved ₹${savings.toFixed(0)}/month`,
-          `${action.resourceId} stopped. You just saved ₹${dailyRate.toFixed(0)}/day. ${!action.isIrreversible ? 'Undo available for 24 hours.' : ''}`,
+          `✅ Saved ${symbol}${savings.toFixed(0)}/month`,
+          `${action.resourceId} stopped. You just saved ${symbol}${dailyRate.toFixed(0)}/day. ${!action.isIrreversible ? 'Undo available for 24 hours.' : ''}`,
           actionId,
         );
       } else {
@@ -85,7 +115,11 @@ export class CloudActionsProcessor {
 
       this.logger.log(`Action ${actionId} ${isRollback ? 'rolled back' : 'executed'} successfully`);
     } catch (err) {
-      const msg = (err as Error).message;
+      // Safe error extraction
+      const msg = err instanceof Error ? err.message : 
+                 typeof err === 'string' ? err : 
+                 'Unknown execution error (check logs)';
+      
       this.logger.error(`Action ${actionId} ${isRollback ? 'rollback' : 'execution'} failed: ${msg}`);
 
       if (!isRollback) {
@@ -96,7 +130,7 @@ export class CloudActionsProcessor {
         action.cloudAccount.organizationId,
         NotificationType.CLOUD_ACTION_FAILED,
         `Action failed: ${action.type.replace(/_/g, ' ')}`,
-        `Could not ${isRollback ? 'roll back' : 'action'} resource ${action.resourceId}. Error: ${msg}`,
+        `Could not ${isRollback ? 'roll back' : 'action'} resource ${action.resourceId}. ${msg.length < 100 ? 'Error: ' + msg : 'Execution failed, check action details.'}`,
         actionId,
       );
 
@@ -112,6 +146,10 @@ export class CloudActionsProcessor {
     metadata: Record<string, string> | null,
     isRollback: boolean,
   ): Promise<void> {
+    // Basic resourceId validation for AWS
+    if (!resourceId || resourceId.length < 3) {
+      throw new Error(`Invalid AWS resource ID format: "${resourceId}"`);
+    }
     const creds = {
       accessKeyId: credentials['accessKeyId'] ?? '',
       secretAccessKey: credentials['secretAccessKey'] ?? '',
@@ -129,7 +167,8 @@ export class CloudActionsProcessor {
           await this.awsActions.startInstance(creds, resourceId, region);
           return;
         case CloudActionType.DOWNSIZE_RDS_INSTANCE: {
-          const originalClass = metadata?.['originalClass'] ?? 'db.t3.medium';
+          const originalClass = metadata?.['originalClass'];
+          if (!originalClass) throw new Error(`Missing 'originalClass' in metadata for RDS rollback on ${resourceId}`);
           await this.awsActions.resizeRdsInstance(creds, resourceId, region, originalClass);
           return;
         }
@@ -152,7 +191,8 @@ export class CloudActionsProcessor {
         await this.awsActions.deleteS3Bucket(creds, resourceId, region);
         break;
       case CloudActionType.DOWNSIZE_RDS_INSTANCE: {
-        const targetClass = metadata?.['targetClass'] ?? 'db.t3.micro';
+        const targetClass = metadata?.['targetClass'];
+        if (!targetClass) throw new Error(`Missing 'targetClass' in metadata for RDS downsize on ${resourceId}`);
         await this.awsActions.downsizeRdsInstance(creds, resourceId, region, targetClass);
         break;
       }
@@ -169,6 +209,10 @@ export class CloudActionsProcessor {
     metadata: Record<string, string> | null,
     isRollback: boolean,
   ): Promise<void> {
+    // Basic resourceId validation for GCP
+    if (!resourceId || resourceId.length < 3) {
+      throw new Error(`Invalid GCP resource ID format: "${resourceId}"`);
+    }
     const creds = {
       clientEmail: credentials['clientEmail']!,
       privateKey: credentials['privateKey']!,
@@ -215,6 +259,10 @@ export class CloudActionsProcessor {
     metadata: Record<string, string> | null,
     isRollback: boolean,
   ): Promise<void> {
+    // Basic resourceId validation for Azure
+    if (!resourceId || resourceId.length < 10) {
+      throw new Error(`Invalid Azure resource ID format (too short): "${resourceId}"`);
+    }
     const creds = {
       tenantId: credentials['tenantId']!,
       clientId: credentials['clientId']!,

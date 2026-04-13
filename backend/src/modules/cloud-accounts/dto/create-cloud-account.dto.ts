@@ -26,6 +26,10 @@ export class CreateCloudAccountDto {
   externalId?: string;
 
   @IsOptional()
+  @IsString()
+  permissionLevel?: 'READ_ONLY' | 'READ_WRITE';
+
+  @IsOptional()
   @IsObject()
   metadata?: Record<string, unknown>;
 }

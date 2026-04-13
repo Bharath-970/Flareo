@@ -1,8 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  Creates a read-only IAM Role for Flareo to analyze cloud costs.
-  Flareo uses AssumeRole with an ExternalId (confused deputy protection)
-  and only requests ReadOnly + Billing permissions.
+  Creates an IAM Role for Flareo to analyze and optimize cloud costs.
+  Flareo uses AssumeRole with an ExternalId (confused deputy protection).
+  Requests ReadOnly permissions by default, with optional Write permissions for optimizations.
 
 Parameters:
   ExternalId:
@@ -12,13 +12,21 @@ Parameters:
     Type: String
     Description: Flareo's AWS account ID (provided by Flareo).
     Default: ""
+  EnableOptimizations:
+    Type: String
+    Description: "Enable Flareo to execute one-click optimizations (e.g., stop instances, release EIPs). Only select 'Yes' if you want Flareo to execute changes for you."
+    Default: "No"
+    AllowedValues: ["Yes", "No"]
+
+Conditions:
+  AddWritePermissions: !Equals [!Ref EnableOptimizations, "Yes"]
 
 Resources:
-  FlareoReadOnlyRole:
+  FlareoRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: FlareoReadOnlyRole
-      Description: Read-only role for Flareo cloud cost analysis
+      RoleName: FlareoRole
+      Description: IAM role for Flareo cloud cost analysis and optimization
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -32,6 +40,31 @@ Resources:
       ManagedPolicyArns:
         - arn:aws:iam::aws:policy/ReadOnlyAccess
         - arn:aws:iam::aws:policy/job-function/Billing
+      Policies:
+        - !If
+          - AddWritePermissions
+          - PolicyName: FlareoOptimizationPolicy
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - ec2:StopInstances
+                    - ec2:StartInstances
+                    - ec2:TerminateInstances
+                    - ec2:DeleteVolume
+                    - ec2:ReleaseAddress
+                    - ec2:ModifyInstanceAttribute
+                    - s3:DeleteObject
+                    - s3:DeleteBucket
+                    - s3:ListBucket
+                    - s3:GetBucketVersioning
+                    - s3:PutBucketVersioning
+                    - rds:StopDBInstance
+                    - rds:StartDBInstance
+                    - rds:ModifyDBInstance
+                  Resource: "*"
+          - !Ref "AWS::NoValue"
       Tags:
         - Key: CreatedBy
           Value: Flareo
@@ -40,7 +73,7 @@ Resources:
 
 Outputs:
   RoleArn:
-    Value: !GetAtt FlareoReadOnlyRole.Arn
+    Value: !GetAtt FlareoRole.Arn
     Description: >
       Copy this Role ARN and paste it into Flareo to complete the connection.
     Export:

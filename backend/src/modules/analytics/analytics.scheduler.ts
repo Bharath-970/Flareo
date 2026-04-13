@@ -24,7 +24,13 @@ export class AnalyticsScheduler {
 
     const activeAccounts = await this.prisma.cloudAccount.findMany({
       where: { isActive: true, status: 'ACTIVE' },
-      select: { id: true, organizationId: true, provider: true, name: true },
+      select: {
+        id: true,
+        organizationId: true,
+        provider: true,
+        name: true,
+        organization: { select: { currency: true } },
+      },
     });
 
     let totalAnomalies = 0;
@@ -48,7 +54,7 @@ export class AnalyticsScheduler {
           });
 
           for (const anomaly of recentAnomalies) {
-            await this.handleHighSeverityAnomaly(account.organizationId, account.name, anomaly);
+            await this.handleHighSeverityAnomaly(account.organizationId, account.name, anomaly, account.organization.currency);
           }
         }
       } catch (err) {
@@ -65,6 +71,7 @@ export class AnalyticsScheduler {
     organizationId: string,
     accountName: string,
     anomaly: { service: string; actualAmount: unknown; expectedAmount: unknown; deviation: unknown; severity: string },
+    currency: string,
   ): Promise<void> {
     const actual = parseFloat(String(anomaly.actualAmount));
     const expected = parseFloat(String(anomaly.expectedAmount));
@@ -75,13 +82,15 @@ export class AnalyticsScheduler {
     const isCritical = anomaly.severity === AnomalySeverity.CRITICAL;
     const prefix = isCritical ? '🔥' : '⚠️';
 
+    const symbol = currency === 'USD' ? '$' : currency === 'INR' ? '₹' : currency;
+
     // 1. In-app notification (bell lights up)
     await this.prisma.notification.create({
       data: {
         organizationId,
         type: NotificationType.ANOMALY_DETECTED,
         title: `${prefix} Cost spike: ${anomaly.service}`,
-        body: `${anomaly.service} is spending ${pctOver}% above normal right now (₹${dailyExtra.toFixed(0)}/day extra). We've flagged it — review before it grows.`,
+        body: `${anomaly.service} is spending ${pctOver}% above normal right now (${symbol}${dailyExtra.toFixed(0)}/day extra). We've flagged it — review before it grows.`,
       },
     });
 
@@ -100,7 +109,7 @@ export class AnalyticsScheduler {
           actual,
           expected,
           parseFloat(String(anomaly.deviation)) * 100,
-          'INR',
+          currency,
         );
       }
     } catch (err) {

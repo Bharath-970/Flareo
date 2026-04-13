@@ -25,6 +25,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
 import { SanitizationPipe } from '../../common/pipes/sanitization.pipe';
 import { Role } from '@flareo/shared';
+import { ConfigService } from '@nestjs/config';
 
 const IS_PROD = process.env['NODE_ENV'] === 'production';
 
@@ -58,6 +59,7 @@ export class AuthController {
     private readonly authService: AuthService,
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    private readonly configService: ConfigService,
   ) {}
 
   @Public()
@@ -160,7 +162,7 @@ export class AuthController {
     const query = req.query as Record<string, string>;
     const code = query['code'];
     const state = query['state'];
-    const frontendUrl = process.env['FRONTEND_URL'] ?? 'http://localhost:3001';
+    const frontendUrl = this.configService.get<string>('app.frontendUrl')!;
 
     if (!code || !state) return res.redirect(`${frontendUrl}/login?error=google_failed`);
 

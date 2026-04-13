@@ -34,6 +34,7 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
   const router = useRouter();
   const [setupData, setSetupData] = useState<AwsSetupData | null>(null);
   const [roleArn, setRoleArn] = useState('');
+  const [enableOptimizations, setEnableOptimizations] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -48,9 +49,10 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
   const cfnUrl = setupData
     ? `https://console.aws.amazon.com/cloudformation/home#/stacks/create/review` +
       `?templateURL=https://raw.githubusercontent.com/Bharath-970/Flareo/main/cfn/flareo-readonly-role.yaml` +
-      `&stackName=FlareoReadOnly` +
+      `&stackName=FlareoConnect` +
       `&param_ExternalId=${encodeURIComponent(setupData.externalId)}` +
-      `&param_FlareoAccountId=${encodeURIComponent(setupData.flareoAccountId)}`
+      `&param_FlareoAccountId=${encodeURIComponent(setupData.flareoAccountId)}` +
+      `&param_EnableOptimizations=${enableOptimizations ? 'Yes' : 'No'}`
     : null;
 
   const copyExternalId = async () => {
@@ -71,6 +73,7 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
         name: accountName,
         roleArn: roleArn.trim(),
         externalId: setupData.externalId,
+        permissionLevel: enableOptimizations ? 'READ_WRITE' : 'READ_ONLY',
       });
       router.push('/cloud-accounts');
     } catch (err: unknown) {
@@ -111,12 +114,32 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
         )}
       </div>
 
+      {/* Step 1.5 (Opt-in) */}
+      <div className="bg-blue-50 border border-blue-200 rounded-xl p-5">
+        <label className="flex items-start gap-3 cursor-pointer group">
+          <div className="flex items-center h-5 mt-0.5">
+            <input
+              type="checkbox"
+              checked={enableOptimizations}
+              onChange={(e) => setEnableOptimizations(e.target.checked)}
+              className="h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+            />
+          </div>
+          <div>
+            <p className="text-sm font-bold text-blue-800 group-hover:text-blue-900">Grant Optimization Permissions</p>
+            <p className="text-xs text-blue-600 mt-1 leading-relaxed">
+              Enable "One-Click Execution" to let Flareo stop idle instances or release unused EIPs for you. 
+              Always requires your final approval for each action.
+            </p>
+          </div>
+        </label>
+      </div>
+
       {/* Step 2 */}
       <div className="bg-white border border-gray-200 rounded-xl p-5">
         <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Step 2 — Launch the CloudFormation Stack</p>
         <p className="text-sm text-gray-600 mb-4">
-          This creates a read-only <code className="bg-gray-100 px-1 rounded text-xs">FlareoReadOnlyRole</code> in your AWS account.
-          Takes about 30 seconds.
+          This creates a secure IAM role in your AWS account. Takes about 30 seconds.
         </p>
         <a
           href={cfnUrl ?? '#'}
@@ -124,13 +147,13 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
           rel="noopener noreferrer"
           className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
             cfnUrl
-              ? 'bg-orange-500 hover:bg-orange-600 text-white'
+              ? 'bg-orange-500 hover:bg-orange-600 text-white shadow-lg shadow-orange-100'
               : 'bg-gray-200 text-gray-400 cursor-not-allowed'
           }`}
           onClick={(e) => !cfnUrl && e.preventDefault()}
         >
           <ExternalLink className="h-4 w-4" />
-          Launch Stack in AWS Console
+          Launch Stack {enableOptimizations ? 'with Optimizations' : 'Read-Only'}
         </a>
       </div>
 
@@ -138,7 +161,7 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
       <div className="bg-white border border-gray-200 rounded-xl p-5">
         <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Step 3 — Paste the Role ARN</p>
         <p className="text-sm text-gray-600 mb-4">
-          After the stack finishes, go to <strong>Outputs</strong> tab and copy the <code className="bg-gray-100 px-1 rounded text-xs">RoleArn</code> value.
+          After the stack finishes, go to the <strong>Outputs</strong> tab and copy the <code className="bg-gray-100 px-1 rounded text-xs">RoleArn</code> value.
         </p>
         {error && (
           <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{error}</div>
@@ -147,16 +170,16 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
           <input
             value={roleArn}
             onChange={(e) => setRoleArn(e.target.value)}
-            placeholder="arn:aws:iam::123456789012:role/FlareoReadOnlyRole"
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-orange-400"
+            placeholder="arn:aws:iam::123456789012:role/FlareoRole"
+            className="w-full px-3 py-2 border border-blue-100 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-400 bg-stone-50"
           />
           <div className="flex gap-3">
             <button
               type="submit"
               disabled={isSubmitting || !roleArn.trim() || !setupData || !accountName.trim()}
-              className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-semibold hover:bg-orange-600 disabled:opacity-50 transition-colors"
+              className="px-6 py-2.5 bg-stone-900 text-white rounded-lg text-sm font-semibold hover:bg-stone-800 disabled:opacity-50 transition-all shadow-md active:scale-95"
             >
-              {isSubmitting ? 'Verifying & connecting...' : 'Connect Account'}
+              {isSubmitting ? 'Verifying & connecting...' : 'Finish Connection'}
             </button>
           </div>
         </form>

@@ -1,5 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RecommendationStatus, RecommendationType } from '@flareo/shared';
 import { subDays } from 'date-fns';
@@ -13,6 +13,13 @@ export class RecommendationsService {
     private readonly prisma: PrismaService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
+
+  @OnEvent('sync.completed')
+  async handleSyncCompleted(payload: { cloudAccountId: string }): Promise<void> {
+    this.logger.log(`Sync completed for account ${payload.cloudAccountId}. Triggering recommendation renewal...`);
+    await this.generateRecommendations(payload.cloudAccountId);
+    await this.cleanupStaleRecommendations(payload.cloudAccountId);
+  }
 
   async generateRecommendations(cloudAccountId: string): Promise<number> {
     let generated = 0;
@@ -98,7 +105,7 @@ export class RecommendationsService {
 
   private async detectIdleResources(cloudAccountId: string): Promise<number> {
     const recentRecords = await this.prisma.costRecord.groupBy({
-      by: ['service', 'resourceId'],
+      by: ['service', 'resourceId', 'region'],
       where: {
         cloudAccountId,
         date: { gte: subDays(new Date(), 7) },
@@ -115,6 +122,21 @@ export class RecommendationsService {
       const dailyAvg = parseFloat((record._avg.amount ?? new Decimal(0)).toString());
       if (dailyAvg < 0.01 && dailyAvg > 0) {
         // Very low spend — potentially idle
+        // Zombie Prevention: Skip if already dismissed in last 14 days
+        const lastDismissed = await this.prisma.recommendation.findFirst({
+          where: {
+            cloudAccountId,
+            resourceId: record.resourceId,
+            status: RecommendationStatus.DISMISSED,
+            dismissedAt: { gte: subDays(new Date(), 14) },
+          },
+        });
+
+        if (lastDismissed) {
+          this.logger.debug(`Skipping zombie recommendation for recently dismissed resource ${record.resourceId}`);
+          continue;
+        }
+
         const existing = await this.prisma.recommendation.findFirst({
           where: {
             cloudAccountId,
@@ -134,9 +156,14 @@ export class RecommendationsService {
               description: `Resource ${record.resourceId ?? 'unknown'} in ${record.service} has minimal usage (avg $${dailyAvg.toFixed(4)}/day). Consider terminating or pausing it.`,
               resourceId: record.resourceId,
               resourceType: record.service,
+              region: record.region, // Use structured region field
               estimatedMonthlySavings: new Decimal(monthlySavings),
               effort: 'LOW',
               priority: 2,
+              metadata: {
+                region: record.region,
+                zone: record.region, // Often GCP zones are stored in region field
+              },
             },
           });
           this.eventEmitter.emit('recommendation.idle.created', { recommendation });
@@ -195,7 +222,7 @@ export class RecommendationsService {
   private async detectRightsizingOpportunities(cloudAccountId: string): Promise<number> {
     // High variance in spend suggests over-provisioned resources
     const records = await this.prisma.costRecord.groupBy({
-      by: ['service', 'resourceType'],
+      by: ['service', 'resourceType', 'region'],
       where: { cloudAccountId, date: { gte: subDays(new Date(), 30) } },
       _sum: { amount: true },
       _avg: { amount: true },
@@ -211,6 +238,19 @@ export class RecommendationsService {
       const peakRatio = max / avg;
       if (peakRatio > 5) {
         // Peak is 5x average — very spiky, possible over-provisioning
+        // Zombie Prevention
+        const lastDismissed = await this.prisma.recommendation.findFirst({
+          where: {
+            cloudAccountId,
+            resourceType: record.resourceType,
+            type: RecommendationType.RIGHTSIZING,
+            status: RecommendationStatus.DISMISSED,
+            dismissedAt: { gte: subDays(new Date(), 14) },
+          },
+        });
+
+        if (lastDismissed) continue;
+
         const existing = await this.prisma.recommendation.findFirst({
           where: {
             cloudAccountId,
@@ -232,6 +272,10 @@ export class RecommendationsService {
               estimatedMonthlySavings: new Decimal(monthlySavings),
               effort: 'HIGH',
               priority: 1,
+              metadata: {
+                region: record.region,
+                resourceType: record.resourceType,
+              },
             },
           });
           count++;
@@ -239,5 +283,39 @@ export class RecommendationsService {
       }
     }
     return count;
+  }
+
+  /**
+   * Retires recommendations for resources that are no longer being detected in syncs.
+   */
+  private async cleanupStaleRecommendations(cloudAccountId: string) {
+    const activeResources = await this.prisma.costRecord.findMany({
+      where: {
+        cloudAccountId,
+        date: { gte: subDays(new Date(), 3) }, // Last 3 days
+        resourceId: { not: null },
+      },
+      select: { resourceId: true },
+      distinct: ['resourceId'],
+    });
+
+    const activeIds = activeResources.map((r) => r.resourceId as string);
+
+    const result = await this.prisma.recommendation.updateMany({
+      where: {
+        cloudAccountId,
+        status: RecommendationStatus.OPEN,
+        resourceId: { notIn: activeIds, not: null },
+        type: { in: [RecommendationType.IDLE_RESOURCE, RecommendationType.RIGHTSIZING] },
+      },
+      data: {
+        status: RecommendationStatus.DISMISSED,
+        dismissedAt: new Date(),
+      },
+    });
+
+    if (result.count > 0) {
+      this.logger.log(`Retired ${result.count} stale recommendations for account ${cloudAccountId}`);
+    }
   }
 }

@@ -81,7 +81,7 @@ export class NotificationsService {
             </tr>
           </table>
           <p style="margin-top: 16px;">
-            <a href="${this.configService.get('app.frontendUrl', 'https://flareo.in')}/budgets"
+            <a href="${this.configService.get('app.frontendUrl')}/budgets"
                style="background: #3182ce; color: white; padding: 10px 20px; text-decoration: none; border-radius: 4px;">
               View Budget
             </a>
@@ -210,7 +210,7 @@ export class NotificationsService {
           <p>Thanks for joining Flareo. You're on a 14-day free trial.</p>
           <p>Get started by connecting your first cloud account:</p>
           <p>
-            <a href="${this.configService.get('app.frontendUrl', 'https://flareo.in')}/cloud-accounts/new"
+            <a href="${this.configService.get('app.frontendUrl')}/cloud-accounts/new"
                style="background: #3182ce; color: white; padding: 10px 20px; text-decoration: none; border-radius: 4px;">
               Connect Cloud Account
             </a>

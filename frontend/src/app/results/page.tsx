@@ -86,9 +86,9 @@ const WASTE_CATEGORIES = [
 
 const CONFIDENCE_BANDS = [
   { range: '90–100', label: 'Multiple strong signals', detail: 'Idle 14+ days, zero CPU, zero traffic', pct: 100, barColor: 'bg-green-500', bg: 'bg-green-50 border-green-200', textColor: 'text-green-700' },
-  { range: '70–89',  label: 'Strong signal',           detail: 'Idle 7+ days, CPU < 2%',              pct: 80,  barColor: 'bg-blue-500',  bg: 'bg-blue-50 border-blue-200',  textColor: 'text-blue-700'  },
-  { range: '60–69',  label: 'Moderate signal',          detail: 'Idle 3+ days, usage spike-free',       pct: 60,  barColor: 'bg-amber-500', bg: 'bg-amber-50 border-amber-200', textColor: 'text-amber-700' },
-  { range: 'Below 60', label: 'Filtered out',           detail: 'Never shown to you',                  pct: 40,  barColor: 'bg-stone-300', bg: 'bg-stone-50 border-stone-200', textColor: 'text-stone-500' },
+  { range: '70–89', label: 'Strong signal', detail: 'Idle 7+ days, CPU < 2%', pct: 80, barColor: 'bg-blue-500', bg: 'bg-blue-50 border-blue-200', textColor: 'text-blue-700' },
+  { range: '60–69', label: 'Moderate signal', detail: 'Idle 3+ days, usage spike-free', pct: 60, barColor: 'bg-amber-500', bg: 'bg-amber-50 border-amber-200', textColor: 'text-amber-700' },
+  { range: 'Below 60', label: 'Filtered out', detail: 'Never shown to you', pct: 40, barColor: 'bg-stone-300', bg: 'bg-stone-50 border-stone-200', textColor: 'text-stone-500' },
 ];
 
 const TRUST_SIGNALS = [

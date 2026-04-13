@@ -12,7 +12,6 @@ import { Server, Socket } from 'socket.io';
 import { JwtPayload } from '../auth/types/jwt-payload.type';
 
 @WebSocketGateway({
-  namespace: '/ws',
   path: '/socket.io',
   transports: ['websocket', 'polling'],
   cors: {

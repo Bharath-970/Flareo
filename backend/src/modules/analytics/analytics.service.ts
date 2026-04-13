@@ -98,39 +98,53 @@ export class AnalyticsService {
     const last30 = subDays(now, 30);
     const prev30Start = subDays(now, 60);
 
-    const [currentMonthCost, last30Cost, prev30Cost, topServices, accountCount] =
-      await Promise.all([
-        // Current month total
-        this.prisma.costRecord.aggregate({
-          where: { cloudAccountId: { in: accountIdList }, date: { gte: startOfMonth } },
-          _sum: { amount: true },
-        }),
-        // Last 30 days
-        this.prisma.costRecord.aggregate({
-          where: { cloudAccountId: { in: accountIdList }, date: { gte: last30 } },
-          _sum: { amount: true },
-        }),
-        // Previous 30 days (for comparison)
-        this.prisma.costRecord.aggregate({
-          where: {
-            cloudAccountId: { in: accountIdList },
-            date: { gte: prev30Start, lt: last30 },
-          },
-          _sum: { amount: true },
-        }),
-        // Top 5 services
-        this.prisma.costRecord.groupBy({
-          by: ['service'],
-          where: { cloudAccountId: { in: accountIdList }, date: { gte: last30 } },
-          _sum: { amount: true },
-          orderBy: { _sum: { amount: 'desc' } },
-          take: 5,
-        }),
-        // Active account count
-        this.prisma.cloudAccount.count({
-          where: { organizationId, isActive: true, status: 'ACTIVE' },
-        }),
-      ]);
+    const [
+      currentMonthCost,
+      last30Cost,
+      prev30Cost,
+      topServices,
+      accountCount,
+      realizedSavingsResult,
+    ] = await Promise.all([
+      // Current month total
+      this.prisma.costRecord.aggregate({
+        where: { cloudAccountId: { in: accountIdList }, date: { gte: startOfMonth } },
+        _sum: { amount: true },
+      }),
+      // Last 30 days
+      this.prisma.costRecord.aggregate({
+        where: { cloudAccountId: { in: accountIdList }, date: { gte: last30 } },
+        _sum: { amount: true },
+      }),
+      // Previous 30 days (for comparison)
+      this.prisma.costRecord.aggregate({
+        where: {
+          cloudAccountId: { in: accountIdList },
+          date: { gte: prev30Start, lt: last30 },
+        },
+        _sum: { amount: true },
+      }),
+      // Top 5 services
+      this.prisma.costRecord.groupBy({
+        by: ['service'],
+        where: { cloudAccountId: { in: accountIdList }, date: { gte: last30 } },
+        _sum: { amount: true },
+        orderBy: { _sum: { amount: 'desc' } },
+        take: 5,
+      }),
+      // Active account count
+      this.prisma.cloudAccount.count({
+        where: { organizationId, isActive: true, status: 'ACTIVE' },
+      }),
+      // Total Realized Savings (from executed cloud actions)
+      this.prisma.cloudAction.aggregate({
+        where: {
+          cloudAccountId: { in: accountIdList },
+          status: 'EXECUTED',
+        },
+        _sum: { estimatedSavings: true },
+      }),
+    ]);
 
     const currentTotal = parseFloat(
       (currentMonthCost._sum.amount ?? new Decimal(0)).toString(),
@@ -140,6 +154,9 @@ export class AnalyticsService {
     );
     const prev30Total = parseFloat(
       (prev30Cost._sum.amount ?? new Decimal(0)).toString(),
+    );
+    const totalRealizedSavings = parseFloat(
+      (realizedSavingsResult._sum.estimatedSavings ?? new Decimal(0)).toString(),
     );
 
     const changePercent =
@@ -151,6 +168,7 @@ export class AnalyticsService {
       currentMonthCost: currentTotal,
       last30DaysCost: last30Total,
       previous30DaysCost: prev30Total,
+      totalRealizedSavings,
       changePercent: Math.round(changePercent * 100) / 100,
       connectedAccounts: accountCount,
       topServices: topServices.map((s) => ({

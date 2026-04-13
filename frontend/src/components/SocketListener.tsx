@@ -18,7 +18,7 @@ export function SocketListener() {
     if (!isAuthenticated) return;
 
     const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
-    const socket = io(`${apiUrl}/ws`, {
+    const socket = io(apiUrl, {
       path: '/socket.io',
       withCredentials: true,
       transports: ['polling', 'websocket'], // try polling first for better proxy compatibility

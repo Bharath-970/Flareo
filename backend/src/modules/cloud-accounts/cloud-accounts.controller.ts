@@ -25,6 +25,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '@flareo/shared';
 import { SanitizationPipe } from '../../common/pipes/sanitization.pipe';
 import { AuditLogService } from '../../common/services/audit-log.service';
+import { ConfigService } from '@nestjs/config';
 
 @Controller('cloud-accounts')
 export class CloudAccountsController {
@@ -32,11 +33,11 @@ export class CloudAccountsController {
     private readonly cloudAccountsService: CloudAccountsService,
     private readonly oauthService: OAuthService,
     private readonly auditLog: AuditLogService,
+    private readonly config: ConfigService,
   ) { }
 
   @Get('aws-setup')
-  @Roles(Role.ADMIN, Role.FINANCE)
-  awsSetup(@Query() _query: any) {
+  async awsSetup() {
     return {
       externalId: randomUUID(),
       flareoAccountId: process.env['FLAREO_AWS_ACCOUNT_ID'] ?? '',
@@ -182,7 +183,7 @@ export class CloudAccountsController {
     @Query('state') state: string,
     @Res() res: Response,
   ) {
-    const frontendUrl = process.env['FRONTEND_URL'] ?? 'https://app.flareo.in';
+    const frontendUrl = this.config.get<string>('app.frontendUrl')!;
     if (!state || !code) return res.redirect(`${frontendUrl}/cloud-accounts?error=missing_params`);
     try {
       await this.cloudAccountsService.createFromOAuth(provider.toUpperCase(), code, state);

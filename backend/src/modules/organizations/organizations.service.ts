@@ -179,7 +179,7 @@ export class OrganizationsService {
         JSON.stringify({ organizationId, email: dto.email, role: dto.role }),
         7 * 24 * 3600, // 7 days TTL
       );
-      const frontendUrl = this.config.get<string>('app.frontendUrl') ?? process.env['FRONTEND_URL'] ?? 'https://flareo.in';
+      const frontendUrl = this.config.get<string>('app.frontendUrl')!;
       const inviteUrl = `${frontendUrl}/register?invite=${token}`;
       const inviterName = inviter ? `${inviter.firstName} ${inviter.lastName}` : 'A team member';
       void this.notifications.sendInviteEmail(dto.email, inviterName, org?.name ?? 'Flareo', dto.role, inviteUrl);
@@ -208,7 +208,7 @@ export class OrganizationsService {
     });
 
     // Notify the existing user by email
-    const frontendUrl = this.config.get<string>('app.frontendUrl') ?? process.env['FRONTEND_URL'] ?? 'https://flareo.in';
+    const frontendUrl = this.config.get<string>('app.frontendUrl')!;
     const inviterName = inviter ? `${inviter.firstName} ${inviter.lastName}` : 'A team member';
     void this.notifications.sendInviteEmail(dto.email, inviterName, org?.name ?? 'Flareo', dto.role, `${frontendUrl}/dashboard`);
 
@@ -276,10 +276,16 @@ export class OrganizationsService {
     settings: { autoApproveMode?: string; autopilotDailyLimit?: number },
   ) {
     await this.assertRole(organizationId, userId, [Role.ADMIN]);
+
+    const updateData: any = { ...settings };
+    if (settings.autoApproveMode && settings.autoApproveMode !== 'DISABLED') {
+      updateData.autopilotPausedAt = null;
+    }
+
     return this.prisma.organization.update({
       where: { id: organizationId },
-      data: settings,
-      select: { autoApproveMode: true, autopilotDailyLimit: true },
+      data: updateData,
+      select: { autoApproveMode: true, autopilotDailyLimit: true, autopilotPausedAt: true },
     });
   }
 

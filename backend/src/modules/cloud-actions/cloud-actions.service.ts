@@ -1,4 +1,5 @@
 import { Injectable, Logger, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { AuditLogService } from '../../common/services/audit-log.service';
 import { OnEvent } from '@nestjs/event-emitter';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -28,6 +29,17 @@ interface EvidenceData {
   resourceNameFlags?: string[];
 }
 
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  INR: '₹',
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+};
+
+function getCurrencySymbol(code: string): string {
+  return CURRENCY_SYMBOLS[code] || code;
+}
+
 // Keywords that suggest a resource might be critical even when idle
 const CRITICAL_NAME_PATTERNS = ['backup', 'fallback', 'dr', 'disaster', 'cron', 'batch', 'standby', 'replica', 'failover', 'secondary'];
 
@@ -39,6 +51,7 @@ export class CloudActionsService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly auditLog: AuditLogService,
     @InjectQueue(CLOUD_ACTIONS_QUEUE) private readonly queue: Queue,
   ) { }
 
@@ -125,8 +138,13 @@ export class CloudActionsService {
       },
     });
 
-    // Create in-app notification with urgency framing
-    const dailyStr = `₹${dailyRate.toFixed(0)}/day`;
+    // Ensure we have access to currency
+    const org = await this.prisma.organization.findUnique({
+      where: { id: account.organizationId },
+      select: { currency: true },
+    });
+    const symbol = getCurrencySymbol(org?.currency ?? 'USD');
+    const dailyStr = `${symbol}${dailyRate.toFixed(0)}/day`;
     const severityPrefix = severity === 'CRITICAL' ? '🔥 ' : severity === 'HIGH' ? '⚠️ ' : '';
     await this.createInAppNotification(
       account.organizationId,
@@ -223,14 +241,24 @@ export class CloudActionsService {
 
   async approve(id: string, organizationId: string, userId: string): Promise<void> {
     const action = await this.findAndVerifyOwnership(id, organizationId);
+    const account = await this.prisma.cloudAccount.findUnique({
+      where: { id: action.cloudAccountId },
+      select: { permissionLevel: true },
+    });
 
-    if (action.status !== CloudActionStatus.PENDING && action.status !== CloudActionStatus.SNOOZED) {
-      throw new ForbiddenException('Action is not in a pending state');
+    if (account?.permissionLevel !== 'READ_WRITE') {
+      throw new ForbiddenException(
+        'Cloud account is in READ_ONLY mode. Please upgrade connection permissions to execute actions.',
+      );
     }
 
-    // UNKNOWN verdict cannot be auto-approved — requires explicit human confirmation
-    // (manual approve via this endpoint is always allowed)
+    // Status Guard: Prevent duplicate approvals or re-approving executing actions
+    if (action.status !== CloudActionStatus.PENDING && action.status !== CloudActionStatus.SNOOZED) {
+      this.logger.warn(`Rejecting approval for action ${id}: current status is ${action.status}`);
+      throw new BadRequestException(`Action cannot be approved because it is already ${action.status.toLowerCase()}`);
+    }
 
+    // Atomic Update
     await this.prisma.cloudAction.update({
       where: { id },
       data: {
@@ -240,9 +268,59 @@ export class CloudActionsService {
       },
     });
 
-    await this.queue.add({ actionId: id }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } });
+    // Queue for execution
+    try {
+      await this.queue.add({ actionId: id }, { 
+        jobId: `exec-${id}`, // Deterministic ID prevents duplicate jobs in Bull
+        attempts: 3, 
+        backoff: { type: 'exponential', delay: 5000 } 
+      });
+    } catch (queueErr) {
+      this.logger.error(`Failed to queue action ${id}: ${(queueErr as Error).message}`);
+      // Rollback status if queueing fails entirely
+      await this.prisma.cloudAction.update({
+        where: { id },
+        data: { status: CloudActionStatus.PENDING, approvedBy: null, approvedAt: null },
+      });
+      throw new Error('Failed to queue action for execution. Please try again.');
+    }
+
     await this.clearStatsCache(organizationId);
+    
+    await this.auditLog.log({
+      organizationId,
+      userId,
+      action: 'cloud_action.approve',
+      resourceType: 'CloudAction',
+      resourceId: id,
+    });
+
     this.logger.log(`Action ${id} approved by ${userId}, queued for execution`);
+  }
+
+  async executeFromRecommendation(recommendationId: string, organizationId: string, userId: string): Promise<void> {
+    const rec = await this.prisma.recommendation.findFirst({
+      where: { id: recommendationId, cloudAccount: { organizationId } },
+      include: { cloudAccount: true },
+    });
+
+    if (!rec) throw new NotFoundException('Recommendation not found');
+    if (!rec.resourceId) throw new BadRequestException('Recommendation has no associated resource ID');
+
+    // Reuse existing mapping logic to create a pending action
+    await this.createPendingActionsForRecommendation(rec as any);
+
+    // Find the newly created (or already existing) action
+    const action = await this.prisma.cloudAction.findFirst({
+      where: { recommendationId, status: CloudActionStatus.PENDING },
+    });
+
+    if (!action) {
+      throw new Error('Failed to create or find a pending action for this recommendation');
+    }
+
+    // Approve it immediately
+    await this.approve(action.id, organizationId, userId);
   }
 
   async ignore(id: string, organizationId: string): Promise<void> {
@@ -289,6 +367,15 @@ export class CloudActionsService {
     });
 
     await this.clearStatsCache(organizationId);
+
+    await this.auditLog.log({
+      organizationId,
+      userId,
+      action: 'cloud_action.rollback',
+      resourceType: 'CloudAction',
+      resourceId: id,
+    });
+
     this.logger.log(`Rollback queued for action ${id} by ${userId}`);
   }
 
@@ -393,12 +480,20 @@ export class CloudActionsService {
   async runAutopilot(organizationId: string): Promise<number> {
     const org = await this.prisma.organization.findUnique({
       where: { id: organizationId },
-      select: { autoApproveMode: true, executedActionsCount: true },
+      select: { autoApproveMode: true, executedActionsCount: true, autopilotPausedAt: true },
     });
-    if (!org || org.autoApproveMode === 'DISABLED') return 0;
+    if (!org || org.autoApproveMode === 'DISABLED' || org.autopilotPausedAt) {
+      if (org?.autopilotPausedAt) {
+        this.logger.log(`Autopilot skipped for org ${organizationId}: Autopilot is currently PAUSED.`);
+      }
+      return 0;
+    }
 
     // Trust plateau: autopilot only activates after 3 manually-confirmed actions
-    if ((org.executedActionsCount ?? 0) < 3) return 0;
+    if ((org.executedActionsCount ?? 0) < 3) {
+      this.logger.log(`Autopilot skipped for org ${organizationId}: Trust plateau not reached (${org.executedActionsCount}/3 actions).`);
+      return 0;
+    }
 
     // Redis-backed daily limit: max 10 autopilot actions per org per day
     const today = new Date().toISOString().slice(0, 10);
@@ -458,7 +553,22 @@ export class CloudActionsService {
   async findById(id: string) {
     const action = await this.prisma.cloudAction.findUnique({
       where: { id },
-      include: { cloudAccount: { select: { provider: true, organizationId: true, permissionLevel: true } } },
+      include: {
+        cloudAccount: {
+          select: {
+            provider: true,
+            organizationId: true,
+            permissionLevel: true,
+            organization: {
+              select: {
+                currency: true,
+                autoApproveMode: true,
+                autopilotPausedAt: true,
+              },
+            },
+          },
+        },
+      },
     });
     if (!action) throw new NotFoundException('Action not found');
     return action;
@@ -492,11 +602,22 @@ export class CloudActionsService {
     label: string | undefined,
     userId: string,
   ) {
-    return this.prisma.protectedResource.upsert({
+    const result = await this.prisma.protectedResource.upsert({
       where: { organizationId_resourceId: { organizationId, resourceId } },
       create: { organizationId, resourceId, cloudProvider, label, protectedBy: userId },
       update: { label, protectedBy: userId },
     });
+
+    await this.auditLog.log({
+      organizationId,
+      userId,
+      action: 'resource_protection.add',
+      resourceType: 'ProtectedResource',
+      resourceId: resourceId,
+      metadata: { cloudProvider, label },
+    });
+
+    return result;
   }
 
   async removeProtectedResource(organizationId: string, id: string, userRole: string): Promise<void> {
@@ -564,13 +685,14 @@ export class CloudActionsService {
     }
     return bullets;
   }
+  generateReason(rec: Recommendation, evidence: EvidenceData): string {
+    const idle = evidence.idleDays ? ` (Idle ${evidence.idleDays} days)` : '';
+    const cpu = evidence.avgCpuPercent !== undefined ? ` (Avg CPU ${evidence.avgCpuPercent.toFixed(1)}%)` : '';
+    const monthly = evidence.estimatedWasteMonthly?.toFixed(0) ?? '0';
+    const daily = evidence.dailyWasteRate?.toFixed(0) ?? '0';
 
-  private generateReason(rec: Recommendation, evidence: EvidenceData): string {
-    const monthly = evidence.estimatedWasteMonthly?.toFixed(0) ?? '?';
-    const daily = evidence.dailyWasteRate?.toFixed(0) ?? '?';
-    const idle = evidence.idleDays !== undefined ? ` has been idle for ${evidence.idleDays} days` : '';
-    const cpu = evidence.avgCpuPercent !== undefined ? ` (avg CPU: ${evidence.avgCpuPercent.toFixed(1)}%)` : '';
-    return `${rec.resourceType ?? 'Resource'} ${rec.resourceId ?? ''}${idle}${cpu}. Estimated waste: ₹${monthly}/month (₹${daily}/day).`;
+    const symbol = getCurrencySymbol((rec as any).cloudAccount.organization.currency);
+    return `${rec.resourceType ?? 'Resource'} ${rec.resourceId ?? ''}${idle}${cpu}. Estimated waste: ${symbol}${monthly}/month (${symbol}${daily}/day).`;
   }
 
   private detectCriticalNameFlags(resourceId: string, resourceType: string, title: string): string[] {

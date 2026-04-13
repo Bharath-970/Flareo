@@ -55,6 +55,18 @@ export class CloudAccountsService {
       // Store only the role ARN (no long-lived keys)
       const { ciphertext, iv } = encryptJson({ roleArn: dto.roleArn });
 
+      // Verify write permissions if requested
+      let actualPermissionLevel = dto.permissionLevel ?? 'READ_ONLY';
+      if (actualPermissionLevel === 'READ_WRITE') {
+        const tempCreds = await this.awsProvider.getCredentialsFromRole(dto.roleArn, externalId);
+        const hasWrite = await this.awsProvider.verifyWritePermissions(tempCreds);
+        if (!hasWrite) {
+          throw new BadRequestException(
+            'Optimization permissions not detected. Please ensure the FlareoOptimizationPolicy is attached to your IAM role.',
+          );
+        }
+      }
+
       const account = await this.prisma.cloudAccount.create({
         data: {
           organizationId,
@@ -64,6 +76,7 @@ export class CloudAccountsService {
           encryptedCreds: ciphertext,
           credIv: iv,
           connectionType: 'role',
+          permissionLevel: actualPermissionLevel,
           externalId,
           status: AccountStatus.ACTIVE,
           metadata: (dto.metadata ?? undefined) as never,

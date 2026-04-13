@@ -51,6 +51,13 @@ export class CloudActionsController {
     return { message: 'Action approved and queued for execution' };
   }
 
+  @Post('execute-recommendation/:id')
+  @Roles(Role.ADMIN, Role.FINANCE)
+  async executeRecommendation(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
+    await this.service.executeFromRecommendation(id, user.organizationId, user.sub);
+    return { message: 'Action initialized and queued for execution' };
+  }
+
   @Post(':id/ignore')
   @Roles(Role.ADMIN, Role.FINANCE, Role.ENGINEER)
   async ignore(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
