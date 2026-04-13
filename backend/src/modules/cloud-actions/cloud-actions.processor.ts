@@ -1,5 +1,6 @@
 import { Process, Processor } from '@nestjs/bull';
 import { Logger } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
 import { Job } from 'bull';
 import { CloudActionsService, CLOUD_ACTIONS_QUEUE } from './cloud-actions.service';
 import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
@@ -29,6 +30,7 @@ export class CloudActionsProcessor {
     private readonly awsProvider: AwsProvider, // Inject AwsProvider
     private readonly azureActions: AzureActionsProvider,
     private readonly doActions: DoActionsProvider,
+    private readonly prisma: PrismaService,
   ) { }
 
   @Process({ concurrency: 2 })
