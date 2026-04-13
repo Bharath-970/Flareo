@@ -120,11 +120,8 @@ export class CloudAccountsController {
   @Roles(Role.ADMIN, Role.FINANCE)
   awsSetup() {
     return {
-      data: {
-        externalId: randomUUID(),
-        // Use the unified environment variable name
-        flareoAccountId: process.env['AWS_MASTER_ACCOUNT_ID'] ?? '123456789012',
-      },
+      externalId: randomUUID(),
+      flareoAccountId: process.env['FLAREO_AWS_ACCOUNT_ID'] ?? process.env['AWS_MASTER_ACCOUNT_ID'] ?? '123456789012',
     };
   }
 
