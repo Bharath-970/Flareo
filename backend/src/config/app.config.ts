@@ -12,10 +12,12 @@ export const appConfigSchema = Joi.object({
     .default('info'),
 });
 
-export const appConfig = () => ({
+import { registerAs } from '@nestjs/config';
+
+export const appConfig = registerAs('app', () => ({
   nodeEnv: process.env['NODE_ENV'] ?? 'development',
   port: parseInt(process.env['PORT'] ?? '3000', 10),
   apiBaseUrl: process.env['API_BASE_URL'],
   frontendUrl: process.env['FRONTEND_URL'],
   logLevel: process.env['LOG_LEVEL'] ?? 'info',
-});
+}));
