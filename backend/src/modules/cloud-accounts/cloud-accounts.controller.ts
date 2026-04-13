@@ -34,6 +34,15 @@ export class CloudAccountsController {
     private readonly auditLog: AuditLogService,
   ) { }
 
+  @Get('aws-setup')
+  @Roles(Role.ADMIN, Role.FINANCE)
+  awsSetup(@Query() _query: any) {
+    return {
+      externalId: randomUUID(),
+      flareoAccountId: process.env['FLAREO_AWS_ACCOUNT_ID'] ?? '',
+    };
+  }
+
   @Post()
   @Roles(Role.ADMIN, Role.FINANCE)
   @Throttle({ default: { ttl: 60000, limit: 10 } })
@@ -66,14 +75,6 @@ export class CloudAccountsController {
    * build the CloudFormation launch URL.
    * NOTE: Must be above :id route to avoid ParseUUIDPipe matching 'aws-setup'.
    */
-  @Get('aws-setup')
-  @Roles(Role.ADMIN, Role.FINANCE)
-  awsSetup() {
-    return {
-      externalId: randomUUID(),
-      flareoAccountId: process.env['FLAREO_AWS_ACCOUNT_ID'] ?? '',
-    };
-  }
 
   @Get(':id')
   async findOne(

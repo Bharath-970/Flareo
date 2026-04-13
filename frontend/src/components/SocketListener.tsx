@@ -19,10 +19,15 @@ export function SocketListener() {
 
     const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
     const socket = io(`${apiUrl}/ws`, {
-      withCredentials: true,      // sends httpOnly accessToken cookie
-      transports: ['websocket', 'polling'],
+      path: '/socket.io',
+      withCredentials: true,
+      transports: ['polling', 'websocket'], // try polling first for better proxy compatibility
       reconnectionAttempts: 5,
       reconnectionDelay: 2000,
+    });
+
+    socket.on('connect_error', (err) => {
+      console.error('WebSocket connection error:', err.message);
     });
 
     // New waste detected — refresh actions list + stats

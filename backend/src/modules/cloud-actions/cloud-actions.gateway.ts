@@ -13,11 +13,10 @@ import { JwtPayload } from '../auth/types/jwt-payload.type';
 
 @WebSocketGateway({
   namespace: '/ws',
+  path: '/socket.io',
   transports: ['websocket', 'polling'],
   cors: {
-    origin: (origin: string | undefined, cb: (err: Error | null, allow?: boolean) => void) => {
-      cb(null, true);
-    },
+    origin: true, // allow all origins to avoid CORS issues in production
     credentials: true,
   },
 })
