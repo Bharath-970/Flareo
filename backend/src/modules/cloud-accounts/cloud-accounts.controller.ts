@@ -38,7 +38,7 @@ export class CloudAccountsController {
 
   // ─── AWS IAM Role Setup ─────────────────────────────────────────────────────
 
-  @Get('aws-setup')
+  @Get('setup/aws')
   @Roles(Role.ADMIN, Role.FINANCE)
   awsSetup() {
     return {
