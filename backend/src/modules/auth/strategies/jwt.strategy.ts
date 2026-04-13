@@ -42,22 +42,40 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   async validate(payload: JwtPayload): Promise<JwtPayload> {
+    if (process.env['NODE_ENV'] === 'production') {
+      console.log('[JwtStrategy] Validating payload:', JSON.stringify(payload));
+    }
+
     if (!payload.sub || !payload.organizationId) {
       throw new UnauthorizedException('Invalid session: missing user or organization identifier');
     }
 
-    // Verify user still exists and account is not locked
-    const member = await this.prisma.organizationMember.findUnique({
-      where: {
-        organizationId_userId: {
-          organizationId: payload.organizationId,
-          userId: payload.sub,
+    try {
+      // Verify user still exists and account is not locked
+      const member = await this.prisma.organizationMember.findUnique({
+        where: {
+          organizationId_userId: {
+            organizationId: payload.organizationId,
+            userId: payload.sub,
+          },
         },
-      },
-    });
+      });
 
-    if (!member) {
-      throw new UnauthorizedException('User is not a member of this organization');
+      if (!member) {
+        if (process.env['NODE_ENV'] === 'production') {
+          console.warn(`[JwtStrategy] No membership found for user ${payload.sub} in org ${payload.organizationId}`);
+        }
+        throw new UnauthorizedException('User is not a member of this organization');
+      }
+    } catch (err) {
+      if (process.env['NODE_ENV'] === 'production') {
+        console.error('[JwtStrategy] Database verification failed:', (err as Error).message);
+        console.error('[JwtStrategy] Debug context:', { sub: payload.sub, org: payload.organizationId });
+      }
+      // Re-throw if it's already an UnauthorizedException
+      if (err instanceof UnauthorizedException) throw err;
+      // Otherwise, Prisma errors (like 400 validation) will bubble up to the filter
+      throw err;
     }
 
     const user = await this.prisma.user.findUnique({
