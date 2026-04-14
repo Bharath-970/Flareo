@@ -64,7 +64,15 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!setupData || !roleArn.trim() || !accountName.trim()) return;
+    if (!accountName.trim()) {
+      setError('Please enter an account name above before finishing the connection.');
+      return;
+    }
+    if (!roleArn.trim()) {
+      setError('Please paste the Role ARN from the CloudFormation Outputs tab.');
+      return;
+    }
+    if (!setupData) return;
     setError(null);
     setIsSubmitting(true);
     try {
@@ -176,7 +184,7 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
           <div className="flex gap-3">
             <button
               type="submit"
-              disabled={isSubmitting || !roleArn.trim() || !setupData || !accountName.trim()}
+              disabled={isSubmitting || !setupData}
               className="px-6 py-2.5 bg-stone-900 text-white rounded-lg text-sm font-semibold hover:bg-stone-800 disabled:opacity-50 transition-all shadow-md active:scale-95"
             >
               {isSubmitting ? 'Verifying & connecting...' : 'Finish Connection'}
