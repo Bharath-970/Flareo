@@ -30,15 +30,7 @@ export class BudgetsController {
     return this.budgetsService.findAll(user.organizationId);
   }
 
-  @Get(':id')
-  async findOne(
-    @Param('id', ParseUUIDPipe) id: string,
-    @CurrentUser() user: JwtUser,
-  ) {
-    return this.budgetsService.findOne(id, user.organizationId);
-  }
-
-  // ── Alert endpoints (must be before :id to avoid param collision) ─────────
+  // ── Alert endpoints (MUST be before :id to avoid param collision) ─────────
 
   @Get('alerts/stats')
   async getAlertStats(@CurrentUser() user: JwtUser) {
@@ -48,6 +40,14 @@ export class BudgetsController {
   @Get('alerts')
   async findAlerts(@CurrentUser() user: JwtUser) {
     return this.budgetsService.findAlerts(user.organizationId);
+  }
+
+  @Get(':id')
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtUser,
+  ) {
+    return this.budgetsService.findOne(id, user.organizationId);
   }
 
   // ── Mutation endpoints (PROFESSIONAL+ only) ─────────────────────────────────
