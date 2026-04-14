@@ -7,6 +7,7 @@ import { useTheme } from 'next-themes';
 import { api } from '@/lib/api';
 import { formatCurrency, formatPercent } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
+import { Role } from '@flareo/shared';
 import { useToast } from '@/components/ui/Toaster';
 import {
   TrendingUp, TrendingDown, Cloud, AlertTriangle,
@@ -38,14 +39,15 @@ interface ActionStats {
   scheduledCount: number;
 }
 
-interface TrendData {
-  data: Array<{ date: string; amount: number }>;
+interface TrendPoint {
+  date: string;
+  amount: number;
 }
 
 interface AlertStats {
-  data: { total: number; unread: number };
+  total: number;
+  unread: number;
 }
-
 interface AlertItem {
   id: string;
   message: string;
@@ -54,11 +56,14 @@ interface AlertItem {
   alertRule: { budget: { name: string } };
 }
 
-interface AlertsResponse {
-  data: AlertItem[];
-}
-
 const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'];
+
+interface CloudAccountListItem {
+  id: string;
+  name: string;
+  provider: string;
+  status?: string;
+}
 
 function getGreeting(firstName: string) {
   const hour = new Date().getHours();
@@ -139,7 +144,7 @@ function ProgressStrip({
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
-  const { organization, user } = useAuthStore();
+  const { organization, user, role } = useAuthStore();
   const { theme } = useTheme();
   const currency = organization?.currency ?? 'INR';
   const isDark = theme === 'dark';
@@ -153,10 +158,10 @@ export default function DashboardPage() {
     staleTime: 5 * 60_000,
   });
 
-  const { data: trend } = useQuery({
+  const { data: trend = [] } = useQuery({
     queryKey: ['cost-trend'],
     queryFn: async () => {
-      const res = await api.get<TrendData>('/analytics/trends');
+      const res = await api.get<{ data: TrendPoint[] }>('/analytics/trends');
       return res.data.data;
     },
     staleTime: 5 * 60_000,
@@ -165,7 +170,7 @@ export default function DashboardPage() {
   const { data: alertStats } = useQuery({
     queryKey: ['alert-stats'],
     queryFn: async () => {
-      const res = await api.get<AlertStats>('/budgets/alerts/stats');
+      const res = await api.get<{ data: AlertStats }>('/budgets/alerts/stats');
       return res.data.data;
     },
     staleTime: 60_000,
@@ -180,7 +185,7 @@ export default function DashboardPage() {
   const { data: recentAlerts = [] } = useQuery({
     queryKey: ['alerts'],
     queryFn: async () => {
-      const res = await api.get<AlertsResponse>('/budgets/alerts');
+      const res = await api.get<{ data: AlertItem[] }>('/budgets/alerts');
       return res.data.data;
     },
     staleTime: 60_000,
@@ -190,7 +195,7 @@ export default function DashboardPage() {
   const { data: cloudAccounts = [] } = useQuery({
     queryKey: ['cloud-accounts-list'],
     queryFn: async () => {
-      const res = await api.get<{ data: Array<{ id: string; name: string; provider: string }> }>('/cloud-accounts');
+      const res = await api.get<{ data: CloudAccountListItem[] }>('/cloud-accounts');
       return res.data.data;
     },
     staleTime: 5 * 60_000,
@@ -198,6 +203,8 @@ export default function DashboardPage() {
 
   const queryClient = useQueryClient();
   const { error: toastError, success: toastSuccess, loading: toastLoading } = useToast();
+  const canTriggerManualSync = role === Role.ADMIN || role === Role.FINANCE;
+  const syncableAccounts = cloudAccounts.filter((account) => account.status === 'ACTIVE' || !account.status);
 
   // Manual sync mutation
   const syncMutation = useMutation({
@@ -207,9 +214,11 @@ export default function DashboardPage() {
     onMutate: () => toastLoading('Syncing cost data...'),
     onSuccess: () => {
       toastSuccess('Sync queued! Data will appear in a few minutes.');
-      // Invalidate relevant queries to trigger refetch once data arrives
+      // Refresh related views so sync status / last sync timestamps update immediately.
       queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
       queryClient.invalidateQueries({ queryKey: ['cost-trend'] });
+      queryClient.invalidateQueries({ queryKey: ['cloud-accounts-list'] });
+      queryClient.invalidateQueries({ queryKey: ['cloud-accounts'] });
     },
     onError: (err: unknown) => {
       const axiosErr = err as { response?: { data?: { message?: string } } };
@@ -319,13 +328,25 @@ export default function DashboardPage() {
             {/* Manual sync button */}
             <button
               onClick={() => {
-                if (cloudAccounts.length > 0) {
-                  syncMutation.mutate(cloudAccounts[0]!.id);
+                if (!canTriggerManualSync) {
+                  toastError('Only admins and finance users can run a manual sync.');
+                  return;
                 }
+                if (syncableAccounts.length === 0) {
+                  toastError('No active cloud account is available to sync yet.');
+                  return;
+                }
+                syncMutation.mutate(syncableAccounts[0]!.id);
               }}
-              disabled={syncMutation.isPending || cloudAccounts.length === 0}
+              disabled={syncMutation.isPending || syncableAccounts.length === 0}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-100 dark:bg-gray-800 border border-stone-200 dark:border-gray-700 text-xs font-medium text-stone-600 dark:text-gray-400 hover:bg-stone-200 dark:hover:bg-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title="Trigger an immediate cost sync"
+              title={
+                !canTriggerManualSync
+                  ? 'Only admins and finance users can run a manual sync'
+                  : syncableAccounts.length === 0
+                    ? 'No active cloud accounts available to sync'
+                    : 'Trigger an immediate cost sync'
+              }
             >
               <RefreshCw className={`h-3 w-3 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
               {syncMutation.isPending ? 'Syncing...' : 'Sync now'}
@@ -384,7 +405,7 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
           <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100 mb-4">Cost Trend (Last 30 Days)</h2>
-          {trend && trend.length > 0 ? (
+          {trend.length > 0 ? (
             <ResponsiveContainer width="100%" height={220}>
               <LineChart data={trend}>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
