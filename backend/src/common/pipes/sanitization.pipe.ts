@@ -6,12 +6,9 @@ import {
 } from '@nestjs/common';
 import sanitizeHtml from 'sanitize-html';
 
-// Note: NO /g flag — stateful RegExp with /g maintains lastIndex across calls,
-// causing alternating requests to bypass pattern matching.
-const SQL_INJECTION_PATTERNS = [
-  /(\b(SELECT|INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|EXEC|UNION|FETCH|DECLARE|CAST|CONVERT)\b)/i,
-  /(--|;|\/\*|\*\/|xp_|CHAR\(|NCHAR\()/i,
-];
+// Prisma uses parameterized queries, so SQL injection is impossible at the driver level.
+// These patterns caused false positives on legitimate input (e.g., "Select Designs", "Hunter").
+// Only XSS prevention via HTML stripping is retained.
 
 const XSS_PATTERNS = [
   /<script[\s\S]*?>[\s\S]*?<\/script>/i,
@@ -29,14 +26,7 @@ function sanitizeValue(value: unknown): unknown {
       allowedAttributes: {},
     });
 
-    // Check for SQL injection patterns
-    for (const pattern of SQL_INJECTION_PATTERNS) {
-      if (pattern.test(sanitized)) {
-        throw new BadRequestException('Invalid input: potentially malicious content detected');
-      }
-    }
-
-    // Check for XSS patterns
+    // Check for XSS patterns (HTML stripping already neutralized most, but catch remaining edge cases)
     for (const pattern of XSS_PATTERNS) {
       if (pattern.test(sanitized)) {
         throw new BadRequestException('Invalid input: potentially malicious content detected');

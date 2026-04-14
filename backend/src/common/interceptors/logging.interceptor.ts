@@ -16,7 +16,7 @@ export class LoggingInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context.switchToHttp().getRequest<Request>();
     const { method, url, ip } = request;
-    const userAgent = request.get('user-agent') ?? '';
+    const userAgent = (request.get('user-agent') ?? '').substring(0, 200);
     const start = Date.now();
 
     return next.handle().pipe(

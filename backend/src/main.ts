@@ -118,8 +118,9 @@ async function bootstrap(): Promise<void> {
   app.use(compression());
 
   // ─── Request Size Limits ─────────────────────────────────────────────────────
-  app.use(json({ limit: '1mb' }));
-  app.use(urlencoded({ extended: true, limit: '1mb' }));
+  // Capture rawBody for webhook signature verification (Razorpay)
+  app.use(json({ limit: '1mb', verify: (req: any, _res, buf) => { req.rawBody = buf; } }));
+  app.use(urlencoded({ extended: true, limit: '1mb', verify: (req: any, _res, buf) => { req.rawBody = buf; } }));
 
   const port = parseInt(process.env['PORT'] ?? '3000', 10);
   await app.listen(port);

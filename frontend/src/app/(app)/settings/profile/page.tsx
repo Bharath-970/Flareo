@@ -12,7 +12,7 @@ import { useRouter } from 'next/navigation';
 
 const schema = z.object({
   firstName: z.string().min(1, 'Required').max(50),
-  lastName:  z.string().min(1, 'Required').max(50),
+  lastName: z.string().min(1, 'Required').max(50),
 });
 type FormData = z.infer<typeof schema>;
 
@@ -81,9 +81,16 @@ export default function ProfilePage() {
     }
 
     setUploadError(null);
+    // Revoke previous preview URL to prevent memory leak
+    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
     const objectUrl = URL.createObjectURL(file);
     setAvatarPreview(objectUrl);
-    avatarMutation.mutate(file);
+    avatarMutation.mutate(file, {
+      onSettled: () => {
+        // Clean up preview URL after upload completes
+        URL.revokeObjectURL(objectUrl);
+      },
+    });
   }
 
   const displayAvatar = avatarPreview ?? user?.avatarUrl ?? null;
@@ -201,8 +208,8 @@ export default function ProfilePage() {
               {updateMutation.isPending
                 ? <Loader2 className="h-4 w-4 animate-spin" />
                 : updateMutation.isSuccess
-                ? <CheckCircle className="h-4 w-4 text-emerald-400" />
-                : null}
+                  ? <CheckCircle className="h-4 w-4 text-emerald-400" />
+                  : null}
               Save changes
             </button>
             {updateMutation.isSuccess && (

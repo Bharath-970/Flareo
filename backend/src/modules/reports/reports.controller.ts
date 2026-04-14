@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Res } from '@nestjs/
 import { Response } from 'express';
 import { ReportsService, ReportParameters } from './reports.service';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
-import { ArrayMaxSize, IsArray, IsEnum, IsNotEmpty, IsObject, IsOptional, IsString, IsUUID } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsDateString, IsEnum, IsNotEmpty, IsObject, IsOptional, IsString, IsUUID } from 'class-validator';
 import { ExportFormat } from '@flareo/shared';
 
 class ReportParametersDto implements ReportParameters {
@@ -12,8 +12,12 @@ class ReportParametersDto implements ReportParameters {
   @IsUUID('4', { each: true })
   accountIds?: string[];
 
+  @IsDateString()
   startDate!: string;
+
+  @IsDateString()
   endDate!: string;
+
   groupBy?: 'service' | 'region' | 'date';
   services?: string[];
 }
@@ -33,7 +37,7 @@ class CreateReportDto {
 
 @Controller('reports')
 export class ReportsController {
-  constructor(private readonly reportsService: ReportsService) {}
+  constructor(private readonly reportsService: ReportsService) { }
 
   @Post()
   async create(@Body() dto: CreateReportDto, @CurrentUser() user: JwtUser) {
@@ -44,7 +48,7 @@ export class ReportsController {
       dto.parameters,
       dto.format,
     );
-    void this.reportsService.generateReport(report.id);
+    void this.reportsService.generateReport(report.id, user.organizationId);
     return report;
   }
 

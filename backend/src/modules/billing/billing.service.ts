@@ -25,6 +25,14 @@ export class BillingService {
     const planConfig = PLAN_CONFIGS[tier];
     const planId = this.getPlanId(tier);
 
+    // Guard: prevent creating duplicate subscriptions
+    const existingSub = await this.prisma.subscription.findUnique({
+      where: { organizationId },
+    });
+    if (existingSub?.razorpaySubscriptionId && existingSub.status !== SubscriptionStatus.CANCELED) {
+      throw new BadRequestException('An active subscription already exists for this organization');
+    }
+
     // Ensure or create Razorpay customer
     let subscription = await this.prisma.subscription.findUnique({
       where: { organizationId },
@@ -69,6 +77,7 @@ export class BillingService {
 
     // Upsert subscription record
     const trialEndsAt = trialDays > 0 ? new Date(Date.now() + trialDays * 86400 * 1000) : undefined;
+    const initialStatus = trialDays > 0 ? SubscriptionStatus.TRIALING : SubscriptionStatus.ACTIVE;
     subscription = await this.prisma.subscription.upsert({
       where: { organizationId },
       update: {
@@ -76,7 +85,7 @@ export class BillingService {
         razorpaySubscriptionId: rzpSubscription.id,
         razorpayPlanId: planId,
         tier,
-        status: SubscriptionStatus.TRIALING,
+        status: initialStatus,
         cloudAccountLimit: planConfig.cloudAccountLimit,
         seats: planConfig.seatLimit === -1 ? 9999 : planConfig.seatLimit,
         ...(trialEndsAt ? { trialEndsAt } : {}),

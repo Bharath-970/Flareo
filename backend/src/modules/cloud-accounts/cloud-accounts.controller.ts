@@ -50,7 +50,7 @@ export class CloudAccountsController {
       userId: user.sub,
       action: 'cloud_account.create',
       resourceType: 'CloudAccount',
-      resourceId: (result as { data?: { id?: string } })?.data?.id,
+      resourceId: (result as { id?: string })?.id,
       ipAddress: req.ip,
     });
     return result;

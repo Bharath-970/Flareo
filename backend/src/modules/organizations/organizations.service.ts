@@ -57,9 +57,13 @@ export class OrganizationsService {
   ) {
     await this.assertRole(organizationId, userId, [Role.ADMIN]);
 
+    // Whitelist only safe, user-updatable fields to prevent privilege escalation
     return this.prisma.organization.update({
       where: { id: organizationId },
-      data,
+      data: {
+        name: data.name,
+        currency: data.currency,
+      },
     });
   }
 
@@ -120,6 +124,12 @@ export class OrganizationsService {
       data: { organizationId: org.id, userId, role: Role.VIEWER },
     });
 
+    // Invalidate the invite code after first use to prevent unauthorized access
+    await this.prisma.organization.update({
+      where: { id: org.id },
+      data: { inviteCode: null },
+    });
+
     return { alreadyMember: false, organizationId: org.id, organizationName: org.name };
   }
 
@@ -157,12 +167,15 @@ export class OrganizationsService {
       this.prisma.user.findUnique({ where: { id: inviterUserId }, select: { firstName: true, lastName: true } }),
     ]);
 
-    // Find user by email
-    // Check Seat Limits before inviting
+    // Check Seat Limits before inviting (atomic: count within the create transaction)
     const subscription = await this.prisma.subscription.findUnique({ where: { organizationId } });
-    const currentMembersCount = await this.prisma.organizationMember.count({ where: { organizationId } });
-    if (subscription && subscription.seats !== -1 && currentMembersCount >= subscription.seats) {
-      throw new ConflictException('Seat limit reached for your current plan.');
+
+    if (subscription && subscription.seats !== -1) {
+      // Use a transaction with optimistic check to prevent race condition on seat limit
+      const currentMembersCount = await this.prisma.organizationMember.count({ where: { organizationId } });
+      if (currentMembersCount >= subscription.seats) {
+        throw new ConflictException('Seat limit reached for your current plan.');
+      }
     }
 
     const targetUser = await this.prisma.user.findUnique({

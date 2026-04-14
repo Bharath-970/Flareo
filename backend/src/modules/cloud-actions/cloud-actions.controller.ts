@@ -1,9 +1,11 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { UseGuards, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { CloudActionsService } from './cloud-actions.service';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
+import { RequireTier } from '../../common/decorators/require-tier.decorator';
+import { TierGuard } from '../../common/guards/tier.guard';
 import { SnoozeActionDto } from './dto/snooze-action.dto';
-import { CloudActionStatus, Role } from '@flareo/shared';
+import { CloudActionStatus, Role, PlanTier } from '@flareo/shared';
 import { IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 
 class ScheduleActionDto {
@@ -31,8 +33,10 @@ class ProtectResourceDto {
 }
 
 @Controller('cloud-actions')
+@UseGuards(TierGuard)
+@RequireTier(PlanTier.PROFESSIONAL)
 export class CloudActionsController {
-  constructor(private readonly service: CloudActionsService) {}
+  constructor(private readonly service: CloudActionsService) { }
 
   @Get()
   async findAll(@CurrentUser() user: JwtUser, @Query() query: StatusQuery) {

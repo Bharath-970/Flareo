@@ -15,7 +15,7 @@ export interface AuditLogEntry {
 export class AuditLogService {
   private readonly logger = new Logger(AuditLogService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   async log(entry: AuditLogEntry): Promise<void> {
     try {
@@ -27,6 +27,7 @@ export class AuditLogService {
           resourceType: entry.resourceType,
           resourceId: entry.resourceId ?? null,
           ipAddress: entry.ipAddress ?? null,
+          metadata: entry.metadata ?? null,
         },
       });
     } catch (err) {

@@ -117,6 +117,8 @@ export class AzureProvider implements ICloudProvider {
       }
     } catch (err) {
       this.logger.error(`Azure cost fetch failed: ${(err as Error).message}`);
+      // Re-throw so the sync job fails and retries (don't return empty results silently)
+      throw err;
     }
 
     this.logger.log(

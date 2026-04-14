@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
@@ -9,26 +9,14 @@ import { PrismaService } from '../../../prisma/prisma.service';
 /** Extract JWT from httpOnly cookie (primary) or Authorization header (fallback for API clients) */
 function cookieOrBearerExtractor(req: Request): string | null {
   const tokenFromCookie = req?.cookies?.['accessToken'];
-  if (tokenFromCookie) {
-    if (process.env['NODE_ENV'] === 'production') {
-      console.log('[JwtStrategy] Extracted token from cookie');
-    }
-    return tokenFromCookie as string;
-  }
-  
-  const tokenFromHeader = ExtractJwt.fromAuthHeaderAsBearerToken()(req);
-  if (tokenFromHeader && process.env['NODE_ENV'] === 'production') {
-    console.log('[JwtStrategy] Extracted token from Bearer header');
-  } else if (!tokenFromHeader && process.env['NODE_ENV'] === 'production') {
-    console.warn('[JwtStrategy] No token found in cookie or header');
-    console.log('[JwtStrategy] Cookies present:', Object.keys(req?.cookies ?? {}).join(', '));
-  }
-  
-  return tokenFromHeader;
+  if (tokenFromCookie) return tokenFromCookie as string;
+  return ExtractJwt.fromAuthHeaderAsBearerToken()(req) ?? null;
 }
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
+  private readonly logger = new Logger(JwtStrategy.name);
+
   constructor(
     configService: ConfigService,
     private readonly prisma: PrismaService,
@@ -42,10 +30,6 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   }
 
   async validate(payload: JwtPayload): Promise<JwtPayload> {
-    if (process.env['NODE_ENV'] === 'production') {
-      console.log('[JwtStrategy] Validating payload:', JSON.stringify(payload));
-    }
-
     if (!payload.sub || !payload.organizationId) {
       throw new UnauthorizedException('Invalid session: missing user or organization identifier');
     }
@@ -62,41 +46,33 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       });
 
       if (!member) {
-        if (process.env['NODE_ENV'] === 'production') {
-          console.warn(`[JwtStrategy] No membership found for user ${payload.sub} in org ${payload.organizationId}`);
-        }
+        this.logger.debug(`No membership found for user ${payload.sub} in org ${payload.organizationId}`);
         throw new UnauthorizedException('User is not a member of this organization');
       }
-    } catch (err) {
-      if (process.env['NODE_ENV'] === 'production') {
-        console.error('[JwtStrategy] Database verification failed:', (err as Error).message);
-        console.error('[JwtStrategy] Debug context:', { sub: payload.sub, org: payload.organizationId });
+
+      const user = await this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: { id: true, email: true, lockedUntil: true },
+      });
+
+      if (!user) {
+        throw new UnauthorizedException('User no longer exists');
       }
-      // Re-throw if it's already an UnauthorizedException
+
+      if (user.lockedUntil && user.lockedUntil > new Date()) {
+        throw new UnauthorizedException('Account is temporarily locked');
+      }
+
+      return {
+        sub: payload.sub,
+        email: payload.email,
+        organizationId: payload.organizationId,
+        role: payload.role,
+      };
+    } catch (err) {
       if (err instanceof UnauthorizedException) throw err;
-      // Otherwise, Prisma errors (like 400 validation) will bubble up to the filter
-      throw err;
+      this.logger.error(`Database verification failed: ${(err as Error).message}`, { sub: payload.sub, org: payload.organizationId });
+      throw new UnauthorizedException('Authentication failed');
     }
-
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
-      select: { id: true, email: true, lockedUntil: true },
-    });
-
-
-    if (!user) {
-      throw new UnauthorizedException('User no longer exists');
-    }
-
-    if (user.lockedUntil && user.lockedUntil > new Date()) {
-      throw new UnauthorizedException('Account is temporarily locked');
-    }
-
-    return {
-      sub: payload.sub,
-      email: payload.email,
-      organizationId: payload.organizationId,
-      role: payload.role,
-    };
   }
 }

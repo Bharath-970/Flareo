@@ -15,7 +15,9 @@ import { JwtPayload } from '../auth/types/jwt-payload.type';
   path: '/api/v1/socket.io/',
   transports: ['websocket', 'polling'],
   cors: {
-    origin: true,
+    origin: process.env['NODE_ENV'] === 'production'
+      ? ['https://www.flareo.in', 'https://flareo.in']
+      : ['http://localhost:3001', 'http://localhost:3000'],
     credentials: true,
   },
 })

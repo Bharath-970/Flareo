@@ -1,20 +1,22 @@
 import { Controller, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { CostSyncService } from './cost-sync.service';
+import { InjectQueue } from '@nestjs/bull';
+import { Queue } from 'bull';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { Role } from '@flareo/shared';
+import { Role, CloudProvider } from '@flareo/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotFoundException } from '@nestjs/common';
-import { CloudProvider } from '@flareo/shared';
 import { subDays } from 'date-fns';
+
+export const COST_SYNC_QUEUE = 'cost-sync';
 
 @Controller('cost-sync')
 export class CostSyncController {
   constructor(
-    private readonly costSyncService: CostSyncService,
     private readonly prisma: PrismaService,
-  ) {}
+    @InjectQueue(COST_SYNC_QUEUE) private readonly syncQueue: Queue,
+  ) { }
 
   @Post('accounts/:accountId/sync')
   @Roles(Role.ADMIN, Role.FINANCE)
@@ -33,12 +35,19 @@ export class CostSyncController {
     const startDate = subDays(new Date(), 30);
     const endDate = new Date();
 
-    await this.costSyncService.syncAccount(
-      { ...account, provider: account.provider as CloudProvider },
-      startDate,
-      endDate,
+    // Enqueue instead of blocking HTTP request
+    const jobId = `manual-sync-${account.id}-${Date.now()}`;
+    await this.syncQueue.add(
+      {
+        cloudAccountId: account.id,
+        organizationId: account.organizationId,
+        provider: account.provider as CloudProvider,
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+      },
+      { jobId, attempts: 3, backoff: { type: 'exponential', delay: 10000 } },
     );
 
-    return { message: 'Sync triggered successfully' };
+    return { message: 'Sync queued — check dashboard for results' };
   }
 }

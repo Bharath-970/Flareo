@@ -32,7 +32,7 @@ export class BillingController {
     private readonly billingService: BillingService,
     private readonly configService: ConfigService,
     private readonly redis: RedisService,
-  ) {}
+  ) { }
 
   @Post('subscribe')
   async createSubscription(
@@ -59,18 +59,36 @@ export class BillingController {
     // CRITICAL: Verify webhook signature BEFORE processing
     this.verifyWebhookSignature(req.rawBody ?? Buffer.alloc(0), signature);
 
-    const payload   = req.body as Record<string, unknown>;
+    const payload = req.body as Record<string, unknown>;
     const eventType = event || (payload['event'] as string);
-    const eventId   = (payload['id'] as string | undefined) ?? `${eventType}:${Date.now()}`;
-
-    // Idempotency: skip duplicate webhook deliveries (Razorpay retries on 5xx)
-    const idempotencyKey = `webhook:rzp:${eventId}`;
-    const acquiredLock = await this.redis.setnx(idempotencyKey, '1', 172800);
-    if (!acquiredLock) {
-      return { received: true, skipped: true }; // Atomic lock failure = duplicate execution
+    const eventId = (payload['id'] as string | undefined);
+    if (!eventId) {
+      this.logger.warn('Webhook event missing ID — rejecting');
+      return { received: false };
     }
 
-    await this.billingService.handleWebhookEvent(eventType, payload['payload'] as Record<string, unknown>);
+    // Idempotency: use two-phase lock to handle crash recovery
+    const idempotencyKey = `webhook:rzp:${eventId}`;
+    const lockValue = await this.redis.get(idempotencyKey);
+    if (lockValue === 'DONE') {
+      return { received: true, skipped: true };
+    }
+    if (lockValue === 'PROCESSING') {
+      // Event is already being processed — accept to prevent duplicate delivery
+      return { received: true, skipped: true };
+    }
+
+    // Mark as processing
+    await this.redis.set(idempotencyKey, 'PROCESSING', 172800);
+
+    try {
+      await this.billingService.handleWebhookEvent(eventType, payload['payload'] as Record<string, unknown>);
+      await this.redis.set(idempotencyKey, 'DONE', 172800);
+    } catch (err) {
+      // On failure, delete the key so the next retry can reprocess
+      await this.redis.del(idempotencyKey);
+      throw err;
+    }
 
     return { received: true };
   }

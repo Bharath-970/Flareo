@@ -101,6 +101,13 @@ export class GcpProvider implements ICloudProvider {
     const projectId = credentials.projectId ??
       (credentials.serviceAccountKey ? this.parseServiceAccount(credentials).project_id : undefined);
     if (!projectId) throw new Error('GCP projectId is required for cost data');
+
+    // Validate projectId against GCP naming convention to prevent SQL injection
+    const GCP_PROJECT_ID_REGEX = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
+    if (!GCP_PROJECT_ID_REGEX.test(projectId)) {
+      throw new Error('Invalid GCP project ID format');
+    }
+
     const results: CostDataPoint[] = [];
 
     let token: string;

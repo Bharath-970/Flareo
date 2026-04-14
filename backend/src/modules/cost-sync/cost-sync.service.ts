@@ -44,6 +44,7 @@ export class CostSyncService {
 
     let enqueued = 0;
     for (const account of accounts) {
+      const dateRange = `${startDate.toISOString().split('T')[0]}-${endDate.toISOString().split('T')[0]}`;
       await this.syncQueue.add(
         {
           cloudAccountId: account.id,
@@ -53,6 +54,7 @@ export class CostSyncService {
           endDate: endDate.toISOString(),
         },
         {
+          jobId: `sync-${account.id}-${dateRange}`, // Prevent duplicate jobs for same account + date range
           attempts: 3,
           backoff: { type: 'exponential', delay: 10000 },
           removeOnComplete: 100,
@@ -183,16 +185,17 @@ export class CostSyncService {
     cloudAccountId: string,
     costData: CostDataPoint[],
   ): Promise<number> {
+    if (costData.length === 0) return 0;
+
+    // Use batched transactions to prevent connection pool exhaustion while still being efficient
+    const chunkSize = 50;
     let synced = 0;
 
-    // Batch upserts in chunks of 100
-    const chunkSize = 100;
     for (let i = 0; i < costData.length; i += chunkSize) {
       const chunk = costData.slice(i, i + chunkSize);
 
-      // Process upserts sequentially to prevent connection pool exhaustion during massive ingestion
-      for (const point of chunk) {
-        await this.prisma.costRecord.upsert({
+      const upserts = chunk.map((point) =>
+        this.prisma.costRecord.upsert({
           where: {
             cloudAccountId_date_service_region_resourceId_usageType: {
               cloudAccountId,
@@ -225,9 +228,10 @@ export class CostSyncService {
               : undefined,
             tags: point.tags ?? undefined,
           },
-        });
-      }
+        }),
+      );
 
+      await this.prisma.$transaction(upserts);
       synced += chunk.length;
     }
 

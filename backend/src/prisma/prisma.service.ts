@@ -10,8 +10,7 @@ import { PrismaClient } from '@prisma/client';
 @Injectable()
 export class PrismaService
   extends PrismaClient
-  implements OnModuleInit, OnModuleDestroy
-{
+  implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
 
   constructor(private readonly configService: ConfigService) {
@@ -72,6 +71,11 @@ export class PrismaService
       this.logger.log('Database connected successfully');
     } catch (err) {
       this.logger.error(`Database connection failed: ${(err as Error).message}`);
+      // In production, fail-fast so container orchestrators can restart
+      if (process.env['NODE_ENV'] === 'production') {
+        this.logger.error('Exiting — database is required for production operation');
+        process.exit(1);
+      }
       this.logger.warn('App will start but database queries will fail until connection is established');
     }
   }

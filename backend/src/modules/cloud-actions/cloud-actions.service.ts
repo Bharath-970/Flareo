@@ -270,10 +270,10 @@ export class CloudActionsService {
 
     // Queue for execution
     try {
-      await this.queue.add({ actionId: id }, { 
+      await this.queue.add({ actionId: id }, {
         jobId: `exec-${id}`, // Deterministic ID prevents duplicate jobs in Bull
-        attempts: 3, 
-        backoff: { type: 'exponential', delay: 5000 } 
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 5000 }
       });
     } catch (queueErr) {
       this.logger.error(`Failed to queue action ${id}: ${(queueErr as Error).message}`);
@@ -286,7 +286,7 @@ export class CloudActionsService {
     }
 
     await this.clearStatsCache(organizationId);
-    
+
     await this.auditLog.log({
       organizationId,
       userId,
@@ -443,19 +443,30 @@ export class CloudActionsService {
   }
 
   async dispatchScheduledActions(): Promise<void> {
-    const due = await this.prisma.cloudAction.findMany({
+    // Atomic update: only select actions that are still APPROVED at time of update
+    // This prevents the same action from being dispatched twice in concurrent calls
+    const result = await this.prisma.cloudAction.updateMany({
       where: {
         status: CloudActionStatus.APPROVED,
         scheduledExecuteAt: { lte: new Date() },
       },
-      select: { id: true },
+      data: { status: CloudActionStatus.EXECUTING },
     });
+
+    if (result.count === 0) return;
+
+    // Now fetch the actions we just transitioned to EXECUTING
+    const due = await this.prisma.cloudAction.findMany({
+      where: {
+        status: CloudActionStatus.EXECUTING,
+        scheduledExecuteAt: { lte: new Date() },
+      },
+      select: { id: true },
+      take: result.count,
+    });
+
     for (const action of due) {
       await this.queue.add({ actionId: action.id }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } });
-      await this.prisma.cloudAction.update({
-        where: { id: action.id },
-        data: { status: CloudActionStatus.EXECUTING },
-      });
       this.logger.log(`Dispatched scheduled action ${action.id}`);
     }
   }
@@ -495,21 +506,46 @@ export class CloudActionsService {
       return 0;
     }
 
-    // Redis-backed daily limit: max 10 autopilot actions per org per day
+    // Redis-backed daily limit with atomic check+increment via Lua script
     const today = new Date().toISOString().slice(0, 10);
     const dailyKey = `autopilot:executed:${organizationId}:${today}`;
     const DAILY_LIMIT = 10;
-    let executedToday = 0;
+
+    // Atomic Lua script: check counter, increment if under limit, return remaining slots
+    const luaScript = `
+      local key = KEYS[1]
+      local limit = tonumber(ARGV[1])
+      local ttl = tonumber(ARGV[2])
+      local current = tonumber(redis.call('GET', key) or '0')
+      if current >= limit then
+        return -1
+      end
+      local newCount = redis.call('INCR', key)
+      if newCount == 1 then
+        redis.call('EXPIRE', key, ttl)
+      end
+      return newCount
+    `;
+
+    let currentCount: number;
     try {
-      executedToday = parseInt((await this.redis.get(dailyKey)) ?? '0', 10);
+      const result = await this.redis.getClient().eval(luaScript, 1, dailyKey, String(DAILY_LIMIT), '90000');
+      currentCount = result as number;
     } catch {
-      this.logger.warn('Redis unavailable — skipping autopilot daily-limit check');
+      // Fail-safe: if Redis is unavailable, skip autopilot entirely
+      this.logger.error('Redis unavailable — autopilot disabled for safety');
+      return 0;
     }
-    if (executedToday >= DAILY_LIMIT) {
+
+    if (currentCount < 0) {
       this.logger.warn(`Autopilot daily limit (${DAILY_LIMIT}) reached for org ${organizationId}`);
       return 0;
     }
-    const remaining = DAILY_LIMIT - executedToday;
+    if (isNaN(currentCount)) {
+      this.logger.error('Invalid Redis counter value — skipping autopilot');
+      return 0;
+    }
+    const remaining = DAILY_LIMIT - currentCount;
 
     const accounts = await this.prisma.cloudAccount.findMany({
       where: { organizationId, isActive: true },
@@ -538,14 +574,7 @@ export class CloudActionsService {
     }
 
     if (count > 0) {
-      // Increment daily counter with 25h TTL (slightly over a day to handle timezone drift)
-      try {
-        const newCount = await this.redis.incr(dailyKey);
-        if (newCount <= count) await this.redis.expire(dailyKey, 25 * 3600);
-      } catch {
-        this.logger.warn('Redis unavailable — autopilot daily count not persisted');
-      }
-      this.logger.log(`Autopilot queued ${count} SAFE reversible actions for org ${organizationId} (${executedToday + count}/${DAILY_LIMIT} today)`);
+      this.logger.log(`Autopilot queued ${count} SAFE reversible actions for org ${organizationId} (${currentCount}/${DAILY_LIMIT} today)`);
     }
     return count;
   }

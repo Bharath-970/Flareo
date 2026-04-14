@@ -13,7 +13,7 @@ export class AnalyticsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
-  ) {}
+  ) { }
 
   async getCostTrend(
     organizationId: string,
@@ -21,7 +21,10 @@ export class AnalyticsService {
     endDate: Date,
     accountIds?: string[],
   ) {
-    const cacheKey = `analytics:trend:${organizationId}:${startDate.toISOString()}:${endDate.toISOString()}`;
+    // Normalize dates to UTC for consistent cache keys regardless of timezone
+    const startDateStr = startDate.toISOString().split('T')[0];
+    const endDateStr = endDate.toISOString().split('T')[0];
+    const cacheKey = `analytics:trend:${organizationId}:${startDateStr}:${endDateStr}`;
     const cached = await this.redis.getJson(cacheKey);
     if (cached) return cached;
 
@@ -58,7 +61,9 @@ export class AnalyticsService {
     endDate: Date,
     accountIds?: string[],
   ) {
-    const cacheKey = `analytics:breakdown:${organizationId}:${startDate.toISOString()}:${endDate.toISOString()}`;
+    const startDateStr = startDate.toISOString().split('T')[0];
+    const endDateStr = endDate.toISOString().split('T')[0];
+    const cacheKey = `analytics:breakdown:${organizationId}:${startDateStr}:${endDateStr}`;
     const cached = await this.redis.getJson(cacheKey);
     if (cached) return cached;
 

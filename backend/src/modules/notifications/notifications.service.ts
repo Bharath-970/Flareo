@@ -125,6 +125,11 @@ export class NotificationsService {
   }
 
   async sendSlackMessage(webhookUrl: string, message: string): Promise<void> {
+    // SSRF protection: only allow official Slack webhook URLs
+    if (!webhookUrl.startsWith('https://hooks.slack.com/')) {
+      this.logger.error('Rejected non-Slack webhook URL — potential SSRF attempt');
+      return;
+    }
     try {
       await axios.post(
         webhookUrl,

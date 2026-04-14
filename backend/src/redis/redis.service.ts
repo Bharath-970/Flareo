@@ -7,7 +7,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name);
   private client!: Redis;
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(private readonly configService: ConfigService) { }
 
   onModuleInit(): void {
     const redisUrl = this.configService.get<string>('redis.url', 'redis://localhost:6379');
@@ -90,7 +90,19 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   async invalidatePattern(pattern: string): Promise<void> {
-    const keys = await this.client.keys(pattern);
+    // Use SCAN instead of KEYS to avoid blocking Redis in production
+    const keys: string[] = [];
+    const stream = this.client.scanStream({ match: pattern, count: 100 });
+
+    stream.on('data', (resultKeys: string[]) => {
+      keys.push(...resultKeys);
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      stream.on('end', () => resolve());
+      stream.on('error', (err: Error) => reject(err));
+    });
+
     if (keys.length > 0) {
       await this.client.del(...keys);
     }

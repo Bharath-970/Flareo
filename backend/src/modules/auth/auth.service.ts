@@ -35,7 +35,7 @@ export class AuthService {
     private readonly configService: ConfigService,
     private readonly redis: RedisService,
     private readonly notifications: NotificationsService,
-  ) {}
+  ) { }
 
   async register(dto: RegisterDto, ipAddress?: string): Promise<AuthTokens> {
     // Check if email already exists
@@ -133,7 +133,8 @@ export class AuthService {
 
     if (!user) {
       // Constant-time comparison to prevent user enumeration
-      await bcrypt.compare(dto.password, '$2b$12$invalidhashforuserenum');
+      // Use a real bcrypt hash with the same cost factor for timing consistency
+      await bcrypt.compare(dto.password, await bcrypt.hash('dummy', 12));
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -194,11 +195,14 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 
-    // Rotate: revoke the old token
-    await this.prisma.refreshToken.update({
-      where: { id: storedToken.id },
+    // Rotate: revoke the old token atomically (only if still unrevoked)
+    const result = await this.prisma.refreshToken.updateMany({
+      where: { id: storedToken.id, isRevoked: false },
       data: { isRevoked: true },
     });
+    if (result.count === 0) {
+      throw new UnauthorizedException('Refresh token has already been used');
+    }
 
     const { user } = storedToken;
     if (!user.memberships[0]) {
@@ -255,7 +259,7 @@ export class AuthService {
   }
 
   private async sendOtpEmail(userId: string, email: string, firstName: string): Promise<void> {
-    const otp = String(Math.floor(100000 + Math.random() * 900000)); // 6-digit
+    const otp = String(crypto.randomInt(100000, 1000000)); // 6-digit crypto-random
     const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
     await this.redis.set(`email:verify:${userId}`, otpHash, 900); // 15 min TTL
     this.logger.debug(`[DEV] Verification OTP for ${email}: ${otp}`);
@@ -298,19 +302,24 @@ export class AuthService {
     };
   }
 
-  private async handleFailedLogin(userId: string, currentCount: number): Promise<void> {
-    const newCount = currentCount + 1;
-    const shouldLock = newCount >= MAX_FAILED_LOGINS;
-
-    await this.prisma.user.update({
+  private async handleFailedLogin(userId: string, _currentCount: number): Promise<void> {
+    // Use atomic increment to prevent race condition on concurrent login attempts
+    const user = await this.prisma.user.update({
       where: { id: userId },
-      data: {
-        failedLoginCount: newCount,
-        lockedUntil: shouldLock
-          ? new Date(Date.now() + LOCK_DURATION_MINUTES * 60 * 1000)
-          : undefined,
-      },
+      data: { failedLoginCount: { increment: 1 } },
+      select: { failedLoginCount: true },
     });
+
+    const shouldLock = user.failedLoginCount >= MAX_FAILED_LOGINS;
+
+    if (shouldLock) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          lockedUntil: new Date(Date.now() + LOCK_DURATION_MINUTES * 60 * 1000),
+        },
+      });
+    }
   }
 
   private static readonly RESERVED_SLUGS = new Set([
@@ -350,9 +359,9 @@ export class AuthService {
     const payload = ticket.getPayload();
     if (!payload?.email) throw new UnauthorizedException('Google did not return an email address');
 
-    const { email, given_name, family_name, sub: googleSub } = payload;
+    const { email, given_name, family_name } = payload;
 
-    // Find existing user or create one
+    // Find existing user by email
     let user = await this.prisma.user.findUnique({
       where: { email },
       include: { memberships: { take: 1, orderBy: { joinedAt: 'asc' }, select: { organizationId: true, role: true } } },
@@ -380,7 +389,7 @@ export class AuthService {
         return { user: newUser, org };
       });
 
-      this.logger.log(`New user via Google OAuth: ${email} (googleSub=${googleSub})`);
+      this.logger.log(`New user via Google OAuth: id=${result.user.id}`);
       return this.generateTokens(result.user.id, email, result.org.id, Role.ADMIN, ipAddress);
     }
 

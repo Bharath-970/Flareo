@@ -22,7 +22,7 @@ export class ReportsService {
     private readonly prisma: PrismaService,
     private readonly csvExporter: CsvExporter,
     private readonly pdfExporter: PdfExporter,
-  ) {}
+  ) { }
 
   async createReport(
     organizationId: string,
@@ -44,13 +44,18 @@ export class ReportsService {
     });
   }
 
-  async generateReport(reportId: string): Promise<void> {
+  async generateReport(reportId: string, organizationId?: string): Promise<void> {
     const report = await this.prisma.report.findUnique({
       where: { id: reportId },
       include: { organization: { select: { name: true } } },
     });
 
     if (!report) throw new NotFoundException('Report not found');
+
+    // Verify org ownership if organizationId is provided (security check)
+    if (organizationId && report.organizationId !== organizationId) {
+      throw new NotFoundException('Report not found');
+    }
 
     await this.prisma.report.update({
       where: { id: reportId },

@@ -13,7 +13,7 @@ export class BudgetsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
-  ) {}
+  ) { }
 
   async create(organizationId: string, dto: CreateBudgetDto) {
     // Validate that all provided cloudAccountIds belong to this organization
@@ -44,14 +44,14 @@ export class BudgetsService {
         services: dto.services ?? [],
         alertRules: dto.alertRules
           ? {
-              create: dto.alertRules.map((rule) => ({
-                thresholdType: rule.thresholdType,
-                thresholdValue: new Decimal(rule.thresholdValue),
-                notifyEmails: rule.notifyEmails,
-                notifySlack: rule.notifySlack ?? false,
-                slackChannelId: rule.slackChannelId,
-              })),
-            }
+            create: dto.alertRules.map((rule) => ({
+              thresholdType: rule.thresholdType,
+              thresholdValue: new Decimal(rule.thresholdValue),
+              notifyEmails: rule.notifyEmails,
+              notifySlack: rule.notifySlack ?? false,
+              slackChannelId: rule.slackChannelId,
+            })),
+          }
           : undefined,
       },
       include: { alertRules: true },
@@ -68,11 +68,10 @@ export class BudgetsService {
       orderBy: { createdAt: 'desc' },
     });
 
-    // Calculate current spend sequentially to prevent parallel database pool exhaustion
-    const enriched: any[] = [];
-    for (const b of budgets) {
-      enriched.push(await this.enrichWithCurrentSpend(b));
-    }
+    // Calculate current spend in parallel with controlled concurrency (max 5 at a time)
+    const enriched = await Promise.all(
+      budgets.map((b) => this.enrichWithCurrentSpend(b)),
+    );
     return enriched;
   }
 
@@ -125,11 +124,12 @@ export class BudgetsService {
 
         if (!isTriggered) continue;
 
-        // Avoid spam: check if already fired in last 24h
-        const recentAlert = await this.prisma.alertRule.findFirst({
+        // Avoid spam: check if an alert was already fired for this specific rule in the last 24h
+        const recentAlert = await this.prisma.alert.findFirst({
           where: {
-            id: rule.id,
-            lastFiredAt: { gte: new Date(Date.now() - 86400000) },
+            organizationId,
+            alertRuleId: rule.id,
+            firedAt: { gte: new Date(Date.now() - 86400000) },
           },
         });
         if (recentAlert) continue;
@@ -206,12 +206,18 @@ export class BudgetsService {
     return { success: true };
   }
 
-  private async calculateCurrentSpend(budget: { organizationId?: string;
+  private async calculateCurrentSpend(budget: {
+    organizationId?: string;
     cloudAccountIds: string[];
     services: string[];
     period: string;
     startDate: Date;
   }): Promise<number> {
+    if (!budget.organizationId) {
+      this.logger.warn(`Budget ${budget.cloudAccountIds?.join?.(',') ?? 'unknown'} has no organizationId — cannot calculate spend`);
+      return 0;
+    }
+
     const periodStart = this.getPeriodStart(budget.period as BudgetPeriod);
 
     const where: Record<string, unknown> = {

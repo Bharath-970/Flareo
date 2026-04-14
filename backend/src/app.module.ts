@@ -55,7 +55,9 @@ import * as Joi from 'joi';
         .concat(databaseConfigSchema)
         .concat(redisConfigSchema)
         .concat(jwtConfigSchema)
-        .concat(encryptionConfigSchema),
+        .concat(encryptionConfigSchema)
+        .concat(razorpayConfigSchema)
+        .concat(sendgridConfigSchema),
       validationOptions: {
         allowUnknown: true,
         abortEarly: false,
@@ -117,4 +119,4 @@ import * as Joi from 'joi';
     },
   ],
 })
-export class AppModule {}
+export class AppModule { }

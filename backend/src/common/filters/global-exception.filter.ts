@@ -44,7 +44,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       error = prismaError.error;
     } else if (exception instanceof PrismaClientValidationError) {
       statusCode = HttpStatus.BAD_REQUEST;
-      message = (exception as any).message; // Full Prisma technical message
+      message = 'Invalid request parameters';
       error = 'Bad Request';
     } else if (exception instanceof Error) {
       if (exception.message.includes('Query timeout')) {
@@ -69,7 +69,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     }
 
     this.logger.error(
-      `${request.method} ${request.url} ${statusCode} - ${JSON.stringify(message)}`,
+      `${request.method} ${request.url ?? 'unknown'} ${statusCode} - ${JSON.stringify(message)}`,
     );
 
     response.status(statusCode).json({

@@ -4,7 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Zap, ArrowRight, Users } from 'lucide-react';
@@ -59,13 +59,16 @@ function RegisterForm() {
   const inviteToken = searchParams.get('invite');
   const { setAuth } = useAuthStore();
   const [error, setError] = useState<string | null>(null);
-  const [pwValue, setPwValue] = useState('');
   const [inviteInfo, setInviteInfo] = useState<InviteInfo | null>(null);
+
+  // Use watch() instead of manual onChange to avoid double-registration bug
+  const pwValue = watch('password', '');
 
   const {
     register,
     handleSubmit,
     setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<RegisterForm>({ resolver: zodResolver(registerSchema) });
 
@@ -77,7 +80,7 @@ function RegisterForm() {
         setInviteInfo(info);
         setValue('email', info.email);
       })
-      .catch(() => {/* invalid token — ignore, user can still register */});
+      .catch(() => {/* invalid token — ignore, user can still register */ });
   }, [inviteToken, setValue]);
 
   const onSubmit = async (data: RegisterForm) => {
@@ -141,10 +144,10 @@ function RegisterForm() {
         className="w-full flex items-center justify-center gap-3 bg-white border border-stone-200 text-stone-800 font-semibold py-3 rounded-xl hover:bg-stone-50 transition-all duration-200 shadow-sm mb-4"
       >
         <svg width="18" height="18" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M47.532 24.5528C47.532 22.9214 47.3997 21.2811 47.1175 19.6761H24.48V28.9181H37.4434C36.9055 31.8988 35.177 34.5356 32.6461 36.2111V42.2078H40.3801C44.9217 38.0278 47.532 31.8547 47.532 24.5528Z" fill="#4285F4"/>
-          <path d="M24.48 48.0016C30.9529 48.0016 36.4116 45.8764 40.3888 42.2078L32.6549 36.2111C30.5031 37.675 27.7252 38.5039 24.4888 38.5039C18.2275 38.5039 12.9187 34.2798 11.0139 28.6006H3.03296V34.7825C7.10718 42.8868 15.4056 48.0016 24.48 48.0016Z" fill="#34A853"/>
-          <path d="M11.0051 28.6006C9.99973 25.6199 9.99973 22.3922 11.0051 19.4115V13.2296H3.03298C-0.371021 20.0112 -0.371021 28.0009 3.03298 34.7825L11.0051 28.6006Z" fill="#FBBC04"/>
-          <path d="M24.48 9.49932C27.9016 9.44641 31.2086 10.7339 33.6866 13.0973L40.5387 6.24523C36.2173 2.17101 30.4663 -0.068932 24.48 0.00161733C15.4055 0.00161733 7.10718 5.11644 3.03296 13.2296L11.005 19.4115C12.901 13.7235 18.2187 9.49932 24.48 9.49932Z" fill="#EA4335"/>
+          <path d="M47.532 24.5528C47.532 22.9214 47.3997 21.2811 47.1175 19.6761H24.48V28.9181H37.4434C36.9055 31.8988 35.177 34.5356 32.6461 36.2111V42.2078H40.3801C44.9217 38.0278 47.532 31.8547 47.532 24.5528Z" fill="#4285F4" />
+          <path d="M24.48 48.0016C30.9529 48.0016 36.4116 45.8764 40.3888 42.2078L32.6549 36.2111C30.5031 37.675 27.7252 38.5039 24.4888 38.5039C18.2275 38.5039 12.9187 34.2798 11.0139 28.6006H3.03296V34.7825C7.10718 42.8868 15.4056 48.0016 24.48 48.0016Z" fill="#34A853" />
+          <path d="M11.0051 28.6006C9.99973 25.6199 9.99973 22.3922 11.0051 19.4115V13.2296H3.03298C-0.371021 20.0112 -0.371021 28.0009 3.03298 34.7825L11.0051 28.6006Z" fill="#FBBC04" />
+          <path d="M24.48 9.49932C27.9016 9.44641 31.2086 10.7339 33.6866 13.0973L40.5387 6.24523C36.2173 2.17101 30.4663 -0.068932 24.48 0.00161733C15.4055 0.00161733 7.10718 5.11644 3.03296 13.2296L11.005 19.4115C12.901 13.7235 18.2187 9.49932 24.48 9.49932Z" fill="#EA4335" />
         </svg>
         Continue with Google
       </a>
@@ -215,7 +218,7 @@ function RegisterForm() {
             type="password"
             placeholder="Min. 10 chars with upper, number, symbol"
             autoComplete="off"
-            onChange={e => { setPwValue(e.target.value); register('password').onChange(e); }}
+            onChange={e => { /* useWatch handles this automatically */ }}
             className="w-full px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-900 text-sm placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
           />
           {pwValue && (() => {
@@ -223,7 +226,7 @@ function RegisterForm() {
             return (
               <div className="mt-2">
                 <div className="flex gap-1 mb-1">
-                  {[1,2,3,4,5].map(i => (
+                  {[1, 2, 3, 4, 5].map(i => (
                     <div key={i} className={`h-1 flex-1 rounded-full transition-all ${i <= s.score ? s.color : 'bg-stone-200'}`} />
                   ))}
                 </div>

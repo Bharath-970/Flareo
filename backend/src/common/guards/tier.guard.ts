@@ -1,8 +1,8 @@
-import { 
-  Injectable, 
-  CanActivate, 
-  ExecutionContext, 
-  ForbiddenException 
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { PlanTier } from '@flareo/shared';
@@ -21,7 +21,7 @@ export class TierGuard implements CanActivate {
   constructor(
     private reflector: Reflector,
     private prisma: PrismaService,
-  ) {}
+  ) { }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const requiredTier = this.reflector.getAllAndOverride<PlanTier>(TIER_KEY, [
@@ -35,7 +35,7 @@ export class TierGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest();
     const user = request.user; // Expected to be provided via JwtStrategy JwtUser
-    
+
     if (!user || !user.organizationId) {
       throw new ForbiddenException('Invalid session context for tier validation');
     }
@@ -49,7 +49,11 @@ export class TierGuard implements CanActivate {
       throw new ForbiddenException('No active subscription found for your organization');
     }
 
-    const userWeight = TIER_WEIGHTS[subscription.tier];
+    const userWeight = TIER_WEIGHTS[subscription.tier as PlanTier];
+    if (userWeight === undefined) {
+      throw new ForbiddenException(`Invalid subscription tier: ${String(subscription.tier)}`);
+    }
+
     const requiredWeight = TIER_WEIGHTS[requiredTier];
 
     if (userWeight < requiredWeight) {

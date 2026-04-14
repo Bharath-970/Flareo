@@ -2,8 +2,9 @@ import { UseGuards, Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query } 
 import { Throttle } from '@nestjs/throttler';
 import { RecommendationsService } from './recommendations.service';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { IsEnum, IsOptional } from 'class-validator';
-import { RecommendationStatus, PlanTier } from '@flareo/shared';
+import { RecommendationStatus, Role, PlanTier } from '@flareo/shared';
 import { RequireTier } from '../../common/decorators/require-tier.decorator';
 import { TierGuard } from '../../common/guards/tier.guard';
 
@@ -22,7 +23,7 @@ class FilterQuery {
 @UseGuards(TierGuard)
 @RequireTier(PlanTier.PROFESSIONAL)
 export class RecommendationsController {
-  constructor(private readonly service: RecommendationsService) {}
+  constructor(private readonly service: RecommendationsService) { }
 
   @Get()
   async findAll(@CurrentUser() user: JwtUser, @Query() query: FilterQuery) {
@@ -37,6 +38,7 @@ export class RecommendationsController {
 
   @Patch(':id/status')
   @Throttle({ default: { ttl: 60000, limit: 20 } })
+  @Roles(Role.ADMIN, Role.FINANCE)
   async updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateStatusDto,
