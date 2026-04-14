@@ -27,7 +27,7 @@ export class AuditLogService {
           resourceType: entry.resourceType,
           resourceId: entry.resourceId ?? null,
           ipAddress: entry.ipAddress ?? null,
-          metadata: entry.metadata ?? null,
+          ...(entry.metadata && { metadata: entry.metadata }),
         },
       });
     } catch (err) {
