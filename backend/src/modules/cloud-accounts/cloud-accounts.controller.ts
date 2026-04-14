@@ -118,11 +118,8 @@ export class CloudAccountsController {
    */
   @Get('setup/aws')
   @Roles(Role.ADMIN, Role.FINANCE)
-  awsSetup() {
-    return {
-      externalId: randomUUID(),
-      flareoAccountId: process.env['FLAREO_AWS_ACCOUNT_ID'] ?? process.env['AWS_MASTER_ACCOUNT_ID'] ?? '123456789012',
-    };
+  awsSetup(@CurrentUser() user: JwtUser) {
+    return this.cloudAccountsService.getAwsSetupInstructions(user.organizationId);
   }
 
   /**

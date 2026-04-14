@@ -18,6 +18,23 @@ import {
 export class AwsProvider implements ICloudProvider {
   private readonly logger = new Logger(AwsProvider.name);
 
+  /**
+   * Build an STS client using Flareo's own AWS credentials.
+   * Falls back to the default credential chain (env / ~/.aws / instance role).
+   * Set FLAREO_AWS_ACCESS_KEY_ID + FLAREO_AWS_SECRET_ACCESS_KEY in .env for production.
+   */
+  private getFlareoStsClient(): STSClient {
+    const accessKeyId = process.env['FLAREO_AWS_ACCESS_KEY_ID'];
+    const secretAccessKey = process.env['FLAREO_AWS_SECRET_ACCESS_KEY'];
+    return new STSClient({
+      region: 'us-east-1',
+      requestHandler: { requestTimeout: 15000 },
+      ...(accessKeyId && secretAccessKey
+        ? { credentials: { accessKeyId, secretAccessKey } }
+        : {}),
+    });
+  }
+
   private getAwsCredentials(credentials: CloudProviderCredentials) {
     return {
       accessKeyId: credentials.accessKeyId!,
@@ -52,18 +69,20 @@ export class AwsProvider implements ICloudProvider {
     externalId: string,
   ): Promise<boolean> {
     try {
-      const sts = new STSClient({ region: 'us-east-1', requestHandler: { requestTimeout: 15000 } });
+      const sts = this.getFlareoStsClient();
       const result = await sts.send(
         new AssumeRoleCommand({
           RoleArn: roleArn,
           RoleSessionName: 'FlareoVerify',
           ExternalId: externalId,
-          DurationSeconds: 900, // minimum
+          DurationSeconds: 900,
         }),
       );
       return !!result.Credentials;
     } catch (err) {
-      this.logger.warn(`IAM Role verification failed: ${(err as Error).message}`);
+      this.logger.warn(
+        `IAM Role verification failed | roleArn=${roleArn} | externalId=${externalId} | error=${(err as Error).message}`,
+      );
       return false;
     }
   }
@@ -76,7 +95,7 @@ export class AwsProvider implements ICloudProvider {
     roleArn: string,
     externalId: string,
   ): Promise<CloudProviderCredentials> {
-    const sts = new STSClient({ region: 'us-east-1', requestHandler: { requestTimeout: 15000 } });
+    const sts = this.getFlareoStsClient();
     const result = await sts.send(
       new AssumeRoleCommand({
         RoleArn: roleArn,

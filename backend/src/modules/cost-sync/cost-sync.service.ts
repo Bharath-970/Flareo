@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -31,7 +31,7 @@ export class CostSyncService {
     private readonly cloudAccountsService: CloudAccountsService,
     private readonly eventEmitter: EventEmitter2,
     @InjectQueue(COST_SYNC_QUEUE) private readonly syncQueue: Queue<SyncJobData>,
-  ) {}
+  ) { }
 
   async enqueueAllActiveAccounts(daysDelta = 2): Promise<void> {
     const accounts = await this.prisma.cloudAccount.findMany({
@@ -64,6 +64,35 @@ export class CostSyncService {
 
     this.logger.log(
       `Enqueued ${enqueued} sync jobs (delta: ${daysDelta} days)`,
+    );
+  }
+
+  /**
+   * Listen for newly connected cloud accounts and trigger an immediate sync.
+   * Fetches the last 30 days of cost data so the dashboard isn't empty on first load.
+   */
+  @OnEvent('cloud.account.created')
+  async onAccountCreated(payload: { cloudAccountId: string; organizationId: string; provider: CloudProvider }): Promise<void> {
+    this.logger.log(`Immediate sync triggered for new account: ${payload.cloudAccountId}`);
+
+    const startDate = startOfDay(subDays(new Date(), 30));
+    const endDate = endOfDay(new Date());
+
+    await this.syncQueue.add(
+      {
+        cloudAccountId: payload.cloudAccountId,
+        organizationId: payload.organizationId,
+        provider: payload.provider,
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+      },
+      {
+        jobId: `initial-sync-${payload.cloudAccountId}`,
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10000 },
+        removeOnComplete: 10,
+        removeOnFail: 5,
+      },
     );
   }
 
@@ -222,13 +251,13 @@ export class CostSyncService {
 
     // 2. Aggregate breakdown mapping in Node.js Memory (O(N) CPU instead of O(N) Net/DB)
     const dailyMap = new Map<string, { totalAmount: Decimal, breakdown: Record<string, number> }>();
-    
+
     for (const record of records) {
       const dateStr = record.date.toISOString().split('T')[0];
       if (!dailyMap.has(dateStr)) {
         dailyMap.set(dateStr, { totalAmount: new Decimal(0), breakdown: {} });
       }
-      
+
       const entry = dailyMap.get(dateStr);
       if (entry) {
         const amount = record._sum.amount ?? new Decimal(0);

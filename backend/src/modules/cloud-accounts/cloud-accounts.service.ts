@@ -5,6 +5,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateCloudAccountDto } from './dto/create-cloud-account.dto';
 import { encryptJson, decryptJson } from '../../common/utils/encryption.util';
@@ -22,6 +23,7 @@ export class CloudAccountsService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly eventEmitter: EventEmitter2,
     private readonly awsProvider: AwsProvider,
     private readonly gcpProvider: GcpProvider,
     private readonly azureProvider: AzureProvider,
@@ -86,6 +88,14 @@ export class CloudAccountsService {
       this.logger.log(
         `Cloud account (IAM Role) created: ${account.id} | org: ${organizationId}`,
       );
+
+      // Trigger immediate cost sync for the newly connected account
+      this.eventEmitter.emit('cloud.account.created', {
+        cloudAccountId: account.id,
+        organizationId,
+        provider: dto.provider,
+      });
+
       return this.sanitizeAccount(account);
     }
 
@@ -134,6 +144,13 @@ export class CloudAccountsService {
     this.logger.log(
       `Cloud account created: ${account.id} | provider: ${dto.provider} | org: ${organizationId}`,
     );
+
+    // Trigger immediate cost sync for the newly connected account
+    this.eventEmitter.emit('cloud.account.created', {
+      cloudAccountId: account.id,
+      organizationId,
+      provider: dto.provider,
+    });
 
     return this.sanitizeAccount(account);
   }
@@ -198,6 +215,13 @@ export class CloudAccountsService {
     this.logger.log(
       `Cloud account (OAuth) created: ${account.id} | provider: ${provider} | org: ${orgId}`,
     );
+
+    // Trigger immediate cost sync for the newly connected account
+    this.eventEmitter.emit('cloud.account.created', {
+      cloudAccountId: account.id,
+      organizationId: orgId,
+      provider: cloudProvider,
+    });
   }
 
   async findAll(organizationId: string) {
@@ -400,13 +424,23 @@ export class CloudAccountsService {
   }
 
   async getAwsSetupInstructions(organizationId: string) {
-    // Generate a consistent, unique external ID for this organization's AWS connection
-    const externalId = `flareo-ext-${organizationId.substring(0, 8)}`;
+    // Use the full organization UUID as the external ID.
+    // This is a globally unique, high-entropy value — no truncation needed.
+    // The CloudFormation param_ExternalId is set to this value, and the same
+    // value is sent when calling sts:AssumeRole, so they MUST match exactly.
+    const externalId = organizationId;
+    const flareoAccountId =
+      process.env['FLAREO_AWS_ACCOUNT_ID'] ?? process.env['AWS_MASTER_ACCOUNT_ID'];
+
+    if (!flareoAccountId) {
+      this.logger.error('FLAREO_AWS_ACCOUNT_ID is not set. AWS IAM Role connection will fail.');
+      // Fail-fast: if the master account ID isn't configured, IAM role creation will always fail.
+      throw new BadRequestException('Server is not configured for AWS connections. Please contact support.');
+    }
 
     return {
       externalId,
-      // Replace this with your actual Flareo Master AWS Account ID
-      flareoAccountId: process.env['FLAREO_AWS_ACCOUNT_ID'] ?? process.env['AWS_MASTER_ACCOUNT_ID'] ?? '123456789012',
+      flareoAccountId,
     };
   }
 
