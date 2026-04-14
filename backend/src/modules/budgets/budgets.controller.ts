@@ -20,20 +20,22 @@ import { RequireTier } from '../../common/decorators/require-tier.decorator';
 import { TierGuard } from '../../common/guards/tier.guard';
 
 @Controller('budgets')
-@UseGuards(TierGuard)
-@RequireTier(PlanTier.PROFESSIONAL)
 export class BudgetsController {
-  constructor(private readonly budgetsService: BudgetsService) {}
+  constructor(private readonly budgetsService: BudgetsService) { }
 
-  @Post()
-  @Roles(Role.ADMIN, Role.FINANCE)
-  async create(@Body() dto: CreateBudgetDto, @CurrentUser() user: JwtUser) {
-    return this.budgetsService.create(user.organizationId, dto);
-  }
+  // ── Read-only endpoints (accessible to all tiers) ───────────────────────────
 
   @Get()
   async findAll(@CurrentUser() user: JwtUser) {
     return this.budgetsService.findAll(user.organizationId);
+  }
+
+  @Get(':id')
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: JwtUser,
+  ) {
+    return this.budgetsService.findOne(id, user.organizationId);
   }
 
   // ── Alert endpoints (must be before :id to avoid param collision) ─────────
@@ -46,6 +48,16 @@ export class BudgetsController {
   @Get('alerts')
   async findAlerts(@CurrentUser() user: JwtUser) {
     return this.budgetsService.findAlerts(user.organizationId);
+  }
+
+  // ── Mutation endpoints (PROFESSIONAL+ only) ─────────────────────────────────
+
+  @Post()
+  @UseGuards(TierGuard)
+  @RequireTier(PlanTier.PROFESSIONAL)
+  @Roles(Role.ADMIN, Role.FINANCE)
+  async create(@Body() dto: CreateBudgetDto, @CurrentUser() user: JwtUser) {
+    return this.budgetsService.create(user.organizationId, dto);
   }
 
   @Post('alerts/read-all')
@@ -67,15 +79,9 @@ export class BudgetsController {
     }
   }
 
-  @Get(':id')
-  async findOne(
-    @Param('id', ParseUUIDPipe) id: string,
-    @CurrentUser() user: JwtUser,
-  ) {
-    return this.budgetsService.findOne(id, user.organizationId);
-  }
-
   @Delete(':id')
+  @UseGuards(TierGuard)
+  @RequireTier(PlanTier.PROFESSIONAL)
   @Roles(Role.ADMIN, Role.FINANCE)
   @HttpCode(HttpStatus.NO_CONTENT)
   async delete(

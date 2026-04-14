@@ -33,10 +33,10 @@ class ProtectResourceDto {
 }
 
 @Controller('cloud-actions')
-@UseGuards(TierGuard)
-@RequireTier(PlanTier.PROFESSIONAL)
 export class CloudActionsController {
   constructor(private readonly service: CloudActionsService) { }
+
+  // ── Read-only endpoints (accessible to all tiers) ───────────────────────────
 
   @Get()
   async findAll(@CurrentUser() user: JwtUser, @Query() query: StatusQuery) {
@@ -48,7 +48,16 @@ export class CloudActionsController {
     return this.service.getStats(user.organizationId);
   }
 
+  @Get('protected-resources')
+  async listProtected(@CurrentUser() user: JwtUser) {
+    return this.service.listProtectedResources(user.organizationId);
+  }
+
+  // ── Mutation endpoints (PROFESSIONAL+ only) ─────────────────────────────────
+
   @Post(':id/approve')
+  @UseGuards(TierGuard)
+  @RequireTier(PlanTier.PROFESSIONAL)
   @Roles(Role.ADMIN, Role.FINANCE)
   async approve(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
     await this.service.approve(id, user.organizationId, user.sub);
@@ -56,6 +65,8 @@ export class CloudActionsController {
   }
 
   @Post('execute-recommendation/:id')
+  @UseGuards(TierGuard)
+  @RequireTier(PlanTier.PROFESSIONAL)
   @Roles(Role.ADMIN, Role.FINANCE)
   async executeRecommendation(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
     await this.service.executeFromRecommendation(id, user.organizationId, user.sub);
@@ -63,6 +74,8 @@ export class CloudActionsController {
   }
 
   @Post(':id/ignore')
+  @UseGuards(TierGuard)
+  @RequireTier(PlanTier.PROFESSIONAL)
   @Roles(Role.ADMIN, Role.FINANCE, Role.ENGINEER)
   async ignore(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
     await this.service.ignore(id, user.organizationId);
@@ -70,6 +83,8 @@ export class CloudActionsController {
   }
 
   @Post(':id/snooze')
+  @UseGuards(TierGuard)
+  @RequireTier(PlanTier.PROFESSIONAL)
   @Roles(Role.ADMIN, Role.FINANCE, Role.ENGINEER)
   async snooze(
     @Param('id', ParseUUIDPipe) id: string,
@@ -81,6 +96,8 @@ export class CloudActionsController {
   }
 
   @Post(':id/rollback')
+  @UseGuards(TierGuard)
+  @RequireTier(PlanTier.PROFESSIONAL)
   @Roles(Role.ADMIN, Role.FINANCE)
   async rollback(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
     await this.service.rollback(id, user.organizationId, user.sub);
@@ -88,6 +105,8 @@ export class CloudActionsController {
   }
 
   @Patch(':id/schedule')
+  @UseGuards(TierGuard)
+  @RequireTier(PlanTier.PROFESSIONAL)
   @Roles(Role.ADMIN, Role.FINANCE)
   async schedule(
     @Param('id', ParseUUIDPipe) id: string,
@@ -100,12 +119,9 @@ export class CloudActionsController {
 
   // ── Protected Resources ────────────────────────────────────────────────────
 
-  @Get('protected-resources')
-  async listProtected(@CurrentUser() user: JwtUser) {
-    return this.service.listProtectedResources(user.organizationId);
-  }
-
   @Post('protected-resources')
+  @UseGuards(TierGuard)
+  @RequireTier(PlanTier.PROFESSIONAL)
   async protect(@Body() dto: ProtectResourceDto, @CurrentUser() user: JwtUser) {
     const resource = await this.service.addProtectedResource(
       user.organizationId,
@@ -118,6 +134,8 @@ export class CloudActionsController {
   }
 
   @Delete('protected-resources/:id')
+  @UseGuards(TierGuard)
+  @RequireTier(PlanTier.PROFESSIONAL)
   async unprotect(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: JwtUser) {
     await this.service.removeProtectedResource(user.organizationId, id, user.role);
     return { message: 'Protection removed' };
