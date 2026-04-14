@@ -61,9 +61,6 @@ function RegisterForm() {
   const [error, setError] = useState<string | null>(null);
   const [inviteInfo, setInviteInfo] = useState<InviteInfo | null>(null);
 
-  // Use watch() instead of manual onChange to avoid double-registration bug
-  const pwValue = watch('password', '');
-
   const {
     register,
     handleSubmit,
@@ -71,6 +68,9 @@ function RegisterForm() {
     watch,
     formState: { errors, isSubmitting },
   } = useForm<RegisterForm>({ resolver: zodResolver(registerSchema) });
+
+  // Use watch() instead of manual onChange to avoid double-registration bug
+  const pwValue = watch('password', '');
 
   useEffect(() => {
     if (!inviteToken) return;
