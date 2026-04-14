@@ -152,8 +152,13 @@ export class AuthController {
   @Public()
   @Get('google')
   async googleAuth(@Res() res: Response) {
-    const { url } = await this.authService.getGoogleAuthUrl();
-    res.redirect(url);
+    const frontendUrl = this.configService.get<string>('app.frontendUrl')!;
+    try {
+      const { url } = await this.authService.getGoogleAuthUrl();
+      return res.redirect(url);
+    } catch {
+      return res.redirect(`${frontendUrl}/login?error=google_unavailable`);
+    }
   }
 
   @Public()

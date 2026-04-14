@@ -5,6 +5,7 @@ import {
   HttpStatus,
   Injectable,
   Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -331,27 +332,46 @@ export class AuthService {
   /** Google OAuth redirect URL — returns URL + a CSRF state token stored in Redis */
   async getGoogleAuthUrl(): Promise<{ url: string; state: string }> {
     const clientId = this.configService.get<string>('GCP_OAUTH_CLIENT_ID');
-    const redirectUri = `${this.configService.get<string>('app.apiBaseUrl')}/api/v1/auth/google/callback`;
+    const apiBaseUrl = this.configService.get<string>('app.apiBaseUrl');
+
+    if (!clientId || !apiBaseUrl) {
+      this.logger.error('Google OAuth is not configured: missing GCP_OAUTH_CLIENT_ID or API_BASE_URL');
+      throw new ServiceUnavailableException('Google login is not configured');
+    }
+
+    const redirectUri = `${apiBaseUrl}/api/v1/auth/google/callback`;
     const client = new OAuth2Client(clientId, undefined, redirectUri);
 
-    // Generate a cryptographically random state value and store it in Redis (5-min TTL)
-    const state = crypto.randomBytes(32).toString('hex');
-    await this.redis.set(`oauth:state:${state}`, '1', 300);
+    try {
+      // Generate a cryptographically random state value and store it in Redis (5-min TTL)
+      const state = crypto.randomBytes(32).toString('hex');
+      await this.redis.set(`oauth:state:${state}`, '1', 300);
 
-    const url = client.generateAuthUrl({
-      access_type: 'offline',
-      scope: ['openid', 'email', 'profile'],
-      prompt: 'select_account',
-      state,
-    });
-    return { url, state };
+      const url = client.generateAuthUrl({
+        access_type: 'offline',
+        scope: ['openid', 'email', 'profile'],
+        prompt: 'select_account',
+        state,
+      });
+      return { url, state };
+    } catch (error) {
+      this.logger.error(`Failed to initialize Google OAuth: ${(error as Error).message}`);
+      throw new ServiceUnavailableException('Google login is temporarily unavailable');
+    }
   }
 
   /** Exchange Google auth code → find or create user → return tokens */
   async handleGoogleCallback(code: string, ipAddress?: string): Promise<AuthTokens> {
     const clientId = this.configService.get<string>('GCP_OAUTH_CLIENT_ID');
     const clientSecret = this.configService.get<string>('GCP_OAUTH_CLIENT_SECRET');
-    const redirectUri = `${this.configService.get<string>('app.apiBaseUrl')}/api/v1/auth/google/callback`;
+    const apiBaseUrl = this.configService.get<string>('app.apiBaseUrl');
+
+    if (!clientId || !clientSecret || !apiBaseUrl) {
+      this.logger.error('Google OAuth callback is not configured: missing GCP_OAUTH_CLIENT_ID, GCP_OAUTH_CLIENT_SECRET, or API_BASE_URL');
+      throw new ServiceUnavailableException('Google login is not configured');
+    }
+
+    const redirectUri = `${apiBaseUrl}/api/v1/auth/google/callback`;
 
     const client = new OAuth2Client(clientId, clientSecret, redirectUri);
     const { tokens } = await client.getToken(code);
