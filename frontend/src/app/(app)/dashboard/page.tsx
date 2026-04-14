@@ -2,15 +2,16 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
 import { api } from '@/lib/api';
 import { formatCurrency, formatPercent } from '@/lib/utils';
 import { useAuthStore } from '@/store/auth.store';
+import { useToast } from '@/components/ui/Toaster';
 import {
   TrendingUp, TrendingDown, Cloud, AlertTriangle,
   Sun, Sunset, Moon, Sunrise, ShieldCheck, ArrowRight,
-  Flame, Radio,
+  Flame, Radio, RefreshCw,
 } from 'lucide-react';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -185,6 +186,38 @@ export default function DashboardPage() {
     staleTime: 60_000,
   });
 
+  // Fetch cloud accounts to enable manual sync
+  const { data: cloudAccounts = [] } = useQuery({
+    queryKey: ['cloud-accounts-list'],
+    queryFn: async () => {
+      const res = await api.get<{ data: Array<{ id: string; name: string; provider: string }> }>('/cloud-accounts');
+      return res.data.data;
+    },
+    staleTime: 5 * 60_000,
+  });
+
+  const queryClient = useQueryClient();
+  const { error: toastError, success: toastSuccess, loading: toastLoading } = useToast();
+
+  // Manual sync mutation
+  const syncMutation = useMutation({
+    mutationFn: async (accountId: string) => {
+      await api.post(`/cost-sync/accounts/${accountId}/sync`);
+    },
+    onMutate: () => toastLoading('Syncing cost data...'),
+    onSuccess: () => {
+      toastSuccess('Sync queued! Data will appear in a few minutes.');
+      // Invalidate relevant queries to trigger refetch once data arrives
+      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['cost-trend'] });
+    },
+    onError: (err: unknown) => {
+      const axiosErr = err as { response?: { data?: { message?: string } } };
+      const msg = axiosErr.response?.data?.message ?? 'Sync failed. Please try again.';
+      toastError(msg);
+    },
+  });
+
   const hasNoAccounts = !summaryLoading && summary && summary.connectedAccounts === 0;
 
   const greeting = getGreeting(user?.firstName ?? 'there');
@@ -271,16 +304,32 @@ export default function DashboardPage() {
         </div>
         {/* Monitoring chip — system feels alive (death mode #19) */}
         {summary && summary.connectedAccounts > 0 && (
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800/40">
-            <Radio className="h-3 w-3 text-emerald-500 animate-pulse" />
-            <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-              Monitoring {summary.connectedAccounts} account{summary.connectedAccounts > 1 ? 's' : ''}
-            </span>
-            {dataUpdatedAt > 0 && (
-              <span className="text-xs text-emerald-500">
-                · {formatDistanceToNow(new Date(dataUpdatedAt), { addSuffix: true })}
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800/40">
+              <Radio className="h-3 w-3 text-emerald-500 animate-pulse" />
+              <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                Monitoring {summary.connectedAccounts} account{summary.connectedAccounts > 1 ? 's' : ''}
               </span>
-            )}
+              {dataUpdatedAt > 0 && (
+                <span className="text-xs text-emerald-500">
+                  · {formatDistanceToNow(new Date(dataUpdatedAt), { addSuffix: true })}
+                </span>
+              )}
+            </div>
+            {/* Manual sync button */}
+            <button
+              onClick={() => {
+                if (cloudAccounts.length > 0) {
+                  syncMutation.mutate(cloudAccounts[0]!.id);
+                }
+              }}
+              disabled={syncMutation.isPending || cloudAccounts.length === 0}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-100 dark:bg-gray-800 border border-stone-200 dark:border-gray-700 text-xs font-medium text-stone-600 dark:text-gray-400 hover:bg-stone-200 dark:hover:bg-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Trigger an immediate cost sync"
+            >
+              <RefreshCw className={`h-3 w-3 ${syncMutation.isPending ? 'animate-spin' : ''}`} />
+              {syncMutation.isPending ? 'Syncing...' : 'Sync now'}
+            </button>
           </div>
         )}
       </div>
@@ -414,11 +463,10 @@ export default function DashboardPage() {
             {top5Alerts.map((alert) => (
               <div
                 key={alert.id}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl ${
-                  alert.isRead
-                    ? 'bg-stone-50 dark:bg-gray-800'
-                    : 'bg-yellow-50 border border-yellow-100 dark:bg-yellow-950/30 dark:border-yellow-900/50'
-                }`}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl ${alert.isRead
+                  ? 'bg-stone-50 dark:bg-gray-800'
+                  : 'bg-yellow-50 border border-yellow-100 dark:bg-yellow-950/30 dark:border-yellow-900/50'
+                  }`}
               >
                 <AlertTriangle className={`h-4 w-4 flex-shrink-0 ${alert.isRead ? 'text-stone-400 dark:text-gray-500' : 'text-yellow-500'}`} />
                 <div className="flex-1 min-w-0">
