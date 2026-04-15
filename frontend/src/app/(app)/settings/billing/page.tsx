@@ -8,7 +8,6 @@ import { formatCurrency } from '@/lib/utils';
 import { PLAN_CONFIGS } from '@flareo/shared';
 import { PlanTier } from '@flareo/shared';
 import { CheckCircle, Zap } from 'lucide-react';
-import Script from 'next/script';
 
 interface SubscriptionResponse {
   data: {
@@ -27,6 +26,35 @@ interface CheckoutResponse {
     keyId: string;
     tier: string;
   };
+}
+
+const RAZORPAY_CHECKOUT_SRC = 'https://checkout.razorpay.com/v1/checkout.js';
+
+function loadRazorpayCheckout(): Promise<void> {
+  if (typeof window !== 'undefined' && 'Razorpay' in window) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[data-razorpay-checkout="true"]');
+
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Failed to load Razorpay checkout script')), {
+        once: true,
+      });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = RAZORPAY_CHECKOUT_SRC;
+    script.async = true;
+    script.defer = true;
+    script.dataset.razorpayCheckout = 'true';
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('Failed to load Razorpay checkout script'));
+    document.head.appendChild(script);
+  });
 }
 
 export default function BillingPage() {
@@ -54,21 +82,32 @@ export default function BillingPage() {
       const res = await api.post<CheckoutResponse>('/billing/subscribe', { tier });
       return res.data.data;
     },
-    onSuccess: (data) => {
-      // Open Razorpay checkout
-      const options = {
-        key: data.keyId,
-        subscription_id: data.subscriptionId,
-        name: 'Flareo',
-        description: `${data.tier} Plan`,
-        handler: () => {
-          window.location.reload();
-        },
-      };
-      // @ts-expect-error Razorpay global loaded from CDN
-      const rzp = new window.Razorpay(options);
-      rzp.open();
-      setLoading(null);
+    onSuccess: async (data) => {
+      try {
+        await loadRazorpayCheckout();
+
+        if (!('Razorpay' in window)) {
+          throw new Error('Razorpay SDK unavailable');
+        }
+
+        const options = {
+          key: data.keyId,
+          subscription_id: data.subscriptionId,
+          name: 'Flareo',
+          description: `${data.tier} Plan`,
+          handler: () => {
+            window.location.reload();
+          },
+        };
+
+        // @ts-expect-error Razorpay global loaded from CDN
+        const rzp = new window.Razorpay(options);
+        rzp.open();
+      } catch {
+        setError('Failed to load secure checkout. Please try again.');
+      } finally {
+        setLoading(null);
+      }
     },
     onError: (err: unknown) => {
       setLoading(null);
@@ -82,7 +121,6 @@ export default function BillingPage() {
 
   return (
     <div className="space-y-6 max-w-4xl">
-      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Billing & Plan</h1>
         <p className="text-gray-500 mt-1">Manage your Flareo subscription</p>
