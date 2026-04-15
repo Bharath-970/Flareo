@@ -89,14 +89,32 @@ export class AnalyticsScheduler {
     const prefix = isCritical ? '🔥' : '⚠️';
 
     const symbol = getCurrencySymbol(currency);
+    const title = `${prefix} Cost spike: ${anomaly.service}`;
+    const body = `${anomaly.service} is spending ${pctOver}% above normal right now (${symbol}${dailyExtra.toFixed(0)}/day extra). We've flagged it — review before it grows.`;
+
+    const existingRecentNotification = await this.prisma.notification.findFirst({
+      where: {
+        organizationId,
+        type: NotificationType.ANOMALY_DETECTED,
+        title,
+        body,
+        createdAt: { gte: new Date(Date.now() - 6 * 60 * 60 * 1000) },
+      },
+      select: { id: true },
+    });
+
+    if (existingRecentNotification) {
+      this.logger.debug(`Skipping duplicate anomaly alert for ${accountName}/${anomaly.service}`);
+      return;
+    }
 
     // 1. In-app notification (bell lights up)
     await this.prisma.notification.create({
       data: {
         organizationId,
         type: NotificationType.ANOMALY_DETECTED,
-        title: `${prefix} Cost spike: ${anomaly.service}`,
-        body: `${anomaly.service} is spending ${pctOver}% above normal right now (${symbol}${dailyExtra.toFixed(0)}/day extra). We've flagged it — review before it grows.`,
+        title,
+        body,
       },
     });
 
@@ -114,7 +132,7 @@ export class AnalyticsScheduler {
           anomaly.service,
           actual,
           expected,
-          parseFloat(String(anomaly.deviation)) * 100,
+          parseFloat(String(anomaly.deviation)),
           currency,
         );
       }
