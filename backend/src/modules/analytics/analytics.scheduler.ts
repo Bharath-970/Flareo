@@ -78,7 +78,12 @@ export class AnalyticsScheduler {
     const expected = parseFloat(String(anomaly.expectedAmount));
     const deviation = parseFloat(String(anomaly.deviation));
     const dailyExtra = actual - expected;
-    const pctOver = Math.round(deviation * 100);
+    const pctOver = Math.round(deviation);
+
+    // Suppress noise: no alerts for non-spikes or tiny monetary deltas.
+    if (dailyExtra <= 0 || Math.abs(dailyExtra) < 1 || pctOver <= 0) {
+      return;
+    }
 
     const isCritical = anomaly.severity === AnomalySeverity.CRITICAL;
     const prefix = isCritical ? '🔥' : '⚠️';

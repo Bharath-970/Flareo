@@ -6,6 +6,9 @@ import Decimal from 'decimal.js';
 
 const DEFAULT_Z_SCORE_THRESHOLD = 2.5;
 const LOOKBACK_DAYS = 60; // Increased to get more "Same-Day-of-Week" samples
+const MIN_MONETARY_BASELINE = 1; // Ignore tiny spend (e.g., sub-₹1 noise)
+const MIN_ABSOLUTE_DELTA = 1; // Require at least ₹1/day delta to flag
+const MIN_STD_DEV = 0.01; // Prevent unstable z-scores from near-zero variance
 
 const SERVICE_VOLATILITY_THRESHOLDS: Record<string, number> = {
   'AWS Lambda': 4.0,
@@ -83,15 +86,26 @@ export class AnomalyDetectionService {
       if (!stats || stats.stdDev === 0) continue;
 
       const actual = parseFloat((record._sum.amount ?? new Decimal(0)).toString());
-      const zScore = (actual - stats.mean) / stats.stdDev;
+      const absoluteDelta = Math.abs(actual - stats.mean);
+
+      // Ignore tiny deltas and near-zero baselines that create noisy percentage spikes.
+      if (absoluteDelta < MIN_ABSOLUTE_DELTA) continue;
+      if (Math.abs(actual) < MIN_MONETARY_BASELINE && Math.abs(stats.mean) < MIN_MONETARY_BASELINE) continue;
+
+      // This detector is for cost spikes; do not alert on drops.
+      if (actual <= stats.mean) continue;
+
+      const effectiveStdDev = Math.max(stats.stdDev, MIN_STD_DEV);
+      const zScore = (actual - stats.mean) / effectiveStdDev;
 
       // Dynamic Thresholding
       const threshold = SERVICE_VOLATILITY_THRESHOLDS[record.service] ?? DEFAULT_Z_SCORE_THRESHOLD;
 
-      if (Math.abs(zScore) < threshold) continue;
+      if (zScore < threshold) continue;
 
-      const deviation = stats.mean === 0 ? 100 : ((actual - stats.mean) / stats.mean) * 100;
-      const severity = this.getSeverity(Math.abs(zScore), threshold);
+      const percentBase = Math.max(Math.abs(stats.mean), MIN_MONETARY_BASELINE);
+      const deviation = ((actual - stats.mean) / percentBase) * 100;
+      const severity = this.getSeverity(zScore, threshold);
 
       // Check if anomaly already exists for this date/service
       const existing = await this.prisma.costAnomaly.findFirst({
@@ -133,7 +147,13 @@ export class AnomalyDetectionService {
     });
 
     return this.prisma.costAnomaly.findMany({
-      where: { cloudAccountId: { in: accounts.map((a) => a.id) } },
+      where: {
+        cloudAccountId: { in: accounts.map((a) => a.id) },
+        OR: [
+          { actualAmount: { gte: new Decimal(MIN_MONETARY_BASELINE) } },
+          { expectedAmount: { gte: new Decimal(MIN_MONETARY_BASELINE) } },
+        ],
+      },
       include: {
         cloudAccount: { select: { name: true, provider: true } },
       },
