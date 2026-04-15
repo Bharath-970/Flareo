@@ -32,6 +32,14 @@ const typeColor: Record<string, string> = {
   BUDGET_BREACHED:       'text-red-500',
 };
 
+const typeRoute: Record<string, string> = {
+  CLOUD_ACTION_PENDING: '/actions',
+  CLOUD_ACTION_EXECUTED: '/actions',
+  CLOUD_ACTION_FAILED: '/actions',
+  ANOMALY_DETECTED: '/analytics',
+  BUDGET_BREACHED: '/alerts',
+};
+
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -75,10 +83,14 @@ export function NotificationBell() {
   });
 
   const handleNotificationClick = (n: Notification) => {
-    markOneMutation.mutate(n.id);
-    if (n.cloudActionId || n.type.startsWith('CLOUD_ACTION')) {
-      router.push('/actions');
+    if (!n.isRead) {
+      markOneMutation.mutate(n.id);
     }
+
+    const destination = n.cloudActionId
+      ? '/actions'
+      : (typeRoute[n.type] ?? '/alerts');
+    router.push(destination);
     setOpen(false);
   };
 
