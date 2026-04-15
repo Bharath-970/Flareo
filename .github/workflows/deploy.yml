@@ -198,7 +198,10 @@ jobs:
             fi
             cd /app/flareo-api
             npx prisma generate --schema=./prisma/schema.prisma
-            pm2 restart flareo-api || pm2 start dist/main.js --name flareo-api
+            # Ensure PM2 always runs the freshly deployed app path.
+            pm2 delete flareo-api || true
+            pm2 start dist/main.js --name flareo-api --update-env
+            pm2 save
             rm -f /tmp/deploy-pkg.tar.gz
           EOF
 
