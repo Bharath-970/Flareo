@@ -14,6 +14,7 @@ interface SubscriptionResponse {
   data: {
     tier: string;
     status: string;
+    currentPeriodStart: string | null;
     currentPeriodEnd: string | null;
     cloudAccountLimit: number;
     seats: number;
