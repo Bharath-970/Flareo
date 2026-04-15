@@ -30,7 +30,12 @@ export class BillingService {
       where: { organizationId },
     });
     if (existingSub?.razorpaySubscriptionId && existingSub.status !== SubscriptionStatus.CANCELED) {
-      throw new BadRequestException('An active subscription already exists for this organization');
+      if (existingSub.tier === tier) {
+        throw new BadRequestException('You are already on this plan');
+      }
+      throw new BadRequestException(
+        'Plan changes are currently handled by support. Please contact sales@flareo.in to change your plan.',
+      );
     }
 
     // Ensure or create Razorpay customer

@@ -26,7 +26,9 @@ export class AnalyticsService {
     const endDateStr = endDate.toISOString().split('T')[0];
     const cacheKey = `analytics:trend:${organizationId}:${startDateStr}:${endDateStr}`;
     const cached = await this.redis.getJson(cacheKey);
-    if (cached) return cached;
+    // Avoid persisting an empty trend experience for a full cache window.
+    if (Array.isArray(cached) && cached.length > 0) return cached;
+    if (cached && !Array.isArray(cached)) return cached;
 
     const accounts = await this.getOrgAccounts(organizationId, accountIds);
     const accountIdList = accounts.map((a) => a.id);
@@ -39,11 +41,30 @@ export class AnalyticsService {
       orderBy: { date: 'asc' },
     });
 
-    // Aggregate by date across all accounts
+    // Aggregate by date across all accounts.
+    // Fallback to raw cost records when summaries are missing (e.g., initial sync race).
     const byDate = new Map<string, Decimal>();
-    for (const s of summaries) {
-      const key = s.date.toISOString().split('T')[0]!;
-      byDate.set(key, (byDate.get(key) ?? new Decimal(0)).add(s.totalAmount));
+
+    if (summaries.length > 0) {
+      for (const s of summaries) {
+        const key = s.date.toISOString().split('T')[0]!;
+        byDate.set(key, (byDate.get(key) ?? new Decimal(0)).add(s.totalAmount));
+      }
+    } else {
+      const grouped = await this.prisma.costRecord.groupBy({
+        by: ['date'],
+        where: {
+          cloudAccountId: { in: accountIdList },
+          date: { gte: startDate, lte: endDate },
+        },
+        _sum: { amount: true },
+        orderBy: { date: 'asc' },
+      });
+
+      for (const row of grouped) {
+        const key = row.date.toISOString().split('T')[0]!;
+        byDate.set(key, row._sum.amount ?? new Decimal(0));
+      }
     }
 
     const trend = Array.from(byDate.entries()).map(([date, amount]) => ({

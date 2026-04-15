@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
@@ -32,6 +32,12 @@ export default function BillingPage() {
   const { organization } = useAuthStore();
   const [loading, setLoading] = useState<PlanTier | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const tierRank: Record<PlanTier, number> = {
+    [PlanTier.STARTER]: 1,
+    [PlanTier.PROFESSIONAL]: 2,
+    [PlanTier.ENTERPRISE]: 3,
+  };
 
   const { data: sub } = useQuery({
     queryKey: ['subscription'],
@@ -109,6 +115,18 @@ export default function BillingPage() {
         {Object.values(PlanTier).map((tier) => {
           const plan = PLAN_CONFIGS[tier];
           const isCurrent = sub?.tier === tier;
+          const currentTier = (sub?.tier as PlanTier | undefined) ?? undefined;
+          const isUpgrade = currentTier ? tierRank[tier] > tierRank[currentTier] : false;
+          const isDowngrade = currentTier ? tierRank[tier] < tierRank[currentTier] : false;
+          const isLateralSwitch = Boolean(currentTier) && !isUpgrade && !isDowngrade && !isCurrent;
+          const isSelfServeAllowed = !currentTier || isUpgrade;
+          const actionLabel = !currentTier
+            ? `Subscribe to ${plan.name}`
+            : isUpgrade
+              ? `Upgrade to ${plan.name}`
+              : isDowngrade
+                ? `Contact support to downgrade`
+                : `Contact support to switch`;
 
           return (
             <div
@@ -136,15 +154,27 @@ export default function BillingPage() {
               </ul>
 
               <button
-                onClick={() => subscribeMutation.mutate(tier)}
-                disabled={isCurrent || loading === tier}
+                onClick={() => {
+                  if (!isSelfServeAllowed) {
+                    setError('Downgrades and plan switches are currently handled by support. Contact sales@flareo.in.');
+                    return;
+                  }
+                  subscribeMutation.mutate(tier);
+                }}
+                disabled={isCurrent || loading === tier || !isSelfServeAllowed}
                 className={`mt-6 w-full py-2 rounded-md text-sm font-medium transition-colors ${
-                  isCurrent
+                  isCurrent || !isSelfServeAllowed
                     ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
                     : 'bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50'
                 }`}
               >
-                {loading === tier ? 'Processing...' : isCurrent ? 'Current Plan' : `Upgrade to ${plan.name}`}
+                {loading === tier
+                  ? 'Processing...'
+                  : isCurrent
+                    ? 'Current Plan'
+                    : isLateralSwitch
+                      ? 'Contact support to switch'
+                      : actionLabel}
               </button>
             </div>
           );

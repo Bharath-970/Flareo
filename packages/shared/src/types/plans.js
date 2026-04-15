@@ -26,7 +26,6 @@ exports.PLAN_CONFIGS = {
         priceInr: 5999,
         cloudAccountLimit: 10,
         seatLimit: 20,
-        trialDays: 30,
         features: [
             'Up to 10 cloud accounts',
             'Up to 20 team members',
