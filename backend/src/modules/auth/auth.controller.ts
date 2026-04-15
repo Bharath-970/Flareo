@@ -26,6 +26,7 @@ import { RedisService } from '../../redis/redis.service';
 import { SanitizationPipe } from '../../common/pipes/sanitization.pipe';
 import { Role } from '@flareo/shared';
 import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
 
 const IS_PROD = process.env['NODE_ENV'] === 'production';
 
@@ -215,17 +216,55 @@ export class AuthController {
       throw new BadRequestException('This invite was sent to a different email address');
     }
 
-    // Check if already member
-    const existing = await this.prisma.organizationMember.findUnique({
-      where: { organizationId_userId: { organizationId, userId: user.sub } },
-    });
-    if (!existing) {
-      await this.prisma.organizationMember.create({
+    await this.runSerializableTransaction(async (tx) => {
+      // Check if already member
+      const existing = await tx.organizationMember.findUnique({
+        where: { organizationId_userId: { organizationId, userId: user.sub } },
+      });
+      if (existing) return;
+
+      const subscription = await tx.subscription.findUnique({
+        where: { organizationId },
+        select: { seats: true },
+      });
+      if (subscription && subscription.seats !== -1) {
+        const currentMembersCount = await tx.organizationMember.count({ where: { organizationId } });
+        if (currentMembersCount >= subscription.seats) {
+          throw new BadRequestException('Seat limit reached for this workspace.');
+        }
+      }
+
+      await tx.organizationMember.create({
         data: { organizationId, userId: user.sub, role: role as Role },
       });
-    }
+    });
+
     await this.redis.del(`org:invite:${token}`);
     return { success: true, organizationId };
+  }
+
+  private async runSerializableTransaction<T>(
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    const maxRetries = 2;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+      try {
+        return await this.prisma.$transaction(
+          (tx) => operation(tx),
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        );
+      } catch (error) {
+        const code = (error as { code?: string }).code;
+        const isSerializationConflict = code === 'P2034';
+
+        if (!isSerializationConflict || attempt === maxRetries) {
+          throw error;
+        }
+      }
+    }
+
+    throw new BadRequestException('Could not accept invite due to concurrent updates. Please retry.');
   }
 
   @Get('me')

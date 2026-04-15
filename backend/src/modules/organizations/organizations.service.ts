@@ -12,6 +12,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { CreateOrganizationDto } from './dto/create-organization.dto';
 import { InviteMemberDto } from './dto/invite-member.dto';
 import { Role } from '@flareo/shared';
+import { Prisma } from '@prisma/client';
 import * as crypto from 'crypto';
 
 @Injectable()
@@ -107,30 +108,38 @@ export class OrganizationsService {
   }
 
   async joinByInviteCode(code: string, userId: string) {
-    const org = await this.prisma.organization.findUnique({
-      where: { inviteCode: code },
-      select: { id: true, name: true },
+    return this.runSerializableTransaction(async (tx) => {
+      const org = await tx.organization.findUnique({
+        where: { inviteCode: code },
+        select: { id: true, name: true },
+      });
+
+      if (!org) throw new NotFoundException('Invalid or expired invite link');
+
+      const existing = await tx.organizationMember.findUnique({
+        where: { organizationId_userId: { organizationId: org.id, userId } },
+      });
+
+      if (existing) return { alreadyMember: true, organizationId: org.id };
+
+      await this.assertSeatAvailable(org.id, tx);
+
+      // Claim invite code atomically. If another request already used it, this returns count=0.
+      const claimed = await tx.organization.updateMany({
+        where: { id: org.id, inviteCode: code },
+        data: { inviteCode: null },
+      });
+
+      if (claimed.count === 0) {
+        throw new NotFoundException('Invalid or expired invite link');
+      }
+
+      await tx.organizationMember.create({
+        data: { organizationId: org.id, userId, role: Role.VIEWER },
+      });
+
+      return { alreadyMember: false, organizationId: org.id, organizationName: org.name };
     });
-
-    if (!org) throw new NotFoundException('Invalid or expired invite link');
-
-    const existing = await this.prisma.organizationMember.findUnique({
-      where: { organizationId_userId: { organizationId: org.id, userId } },
-    });
-
-    if (existing) return { alreadyMember: true, organizationId: org.id };
-
-    await this.prisma.organizationMember.create({
-      data: { organizationId: org.id, userId, role: Role.VIEWER },
-    });
-
-    // Invalidate the invite code after first use to prevent unauthorized access
-    await this.prisma.organization.update({
-      where: { id: org.id },
-      data: { inviteCode: null },
-    });
-
-    return { alreadyMember: false, organizationId: org.id, organizationName: org.name };
   }
 
   async getMembers(organizationId: string, requestingUserId: string) {
@@ -167,16 +176,8 @@ export class OrganizationsService {
       this.prisma.user.findUnique({ where: { id: inviterUserId }, select: { firstName: true, lastName: true } }),
     ]);
 
-    // Check Seat Limits before inviting (atomic: count within the create transaction)
-    const subscription = await this.prisma.subscription.findUnique({ where: { organizationId } });
-
-    if (subscription && subscription.seats !== -1) {
-      // Use a transaction with optimistic check to prevent race condition on seat limit
-      const currentMembersCount = await this.prisma.organizationMember.count({ where: { organizationId } });
-      if (currentMembersCount >= subscription.seats) {
-        throw new ConflictException('Seat limit reached for your current plan.');
-      }
-    }
+    // Keep current UX: do not send new invites when plan has no available seats.
+    await this.assertSeatAvailable(organizationId);
 
     const targetUser = await this.prisma.user.findUnique({
       where: { email: dto.email },
@@ -200,24 +201,27 @@ export class OrganizationsService {
       return { invited: true, email: dto.email, message: 'Invite email sent' };
     }
 
-    // Check if already a member
-    const existing = await this.prisma.organizationMember.findUnique({
-      where: { organizationId_userId: { organizationId, userId: targetUser.id } },
-    });
-    if (existing) {
-      throw new ConflictException('User is already a member of this organization');
-    }
+    const member = await this.runSerializableTransaction(async (tx) => {
+      await this.assertSeatAvailable(organizationId, tx);
 
-    const member = await this.prisma.organizationMember.create({
-      data: {
-        organizationId,
-        userId: targetUser.id,
-        role: dto.role,
-        invitedByUserId: inviterUserId,
-      },
-      include: {
-        user: { select: { id: true, email: true, firstName: true, lastName: true } },
-      },
+      const existing = await tx.organizationMember.findUnique({
+        where: { organizationId_userId: { organizationId, userId: targetUser.id } },
+      });
+      if (existing) {
+        throw new ConflictException('User is already a member of this organization');
+      }
+
+      return tx.organizationMember.create({
+        data: {
+          organizationId,
+          userId: targetUser.id,
+          role: dto.role,
+          invitedByUserId: inviterUserId,
+        },
+        include: {
+          user: { select: { id: true, email: true, firstName: true, lastName: true } },
+        },
+      });
     });
 
     // Notify the existing user by email
@@ -344,5 +348,47 @@ export class OrganizationsService {
     if (!member || !allowedRoles.includes(member.role as Role)) {
       throw new ForbiddenException('Insufficient permissions');
     }
+  }
+
+  private async assertSeatAvailable(
+    organizationId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<void> {
+    const db = tx ?? this.prisma;
+    const subscription = await db.subscription.findUnique({
+      where: { organizationId },
+      select: { seats: true },
+    });
+
+    if (!subscription || subscription.seats === -1) return;
+
+    const currentMembersCount = await db.organizationMember.count({ where: { organizationId } });
+    if (currentMembersCount >= subscription.seats) {
+      throw new ConflictException('Seat limit reached for your current plan.');
+    }
+  }
+
+  private async runSerializableTransaction<T>(
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    const maxRetries = 2;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+      try {
+        return await this.prisma.$transaction(
+          (tx) => operation(tx),
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        );
+      } catch (error) {
+        const code = (error as { code?: string }).code;
+        const isSerializationConflict = code === 'P2034';
+
+        if (!isSerializationConflict || attempt === maxRetries) {
+          throw error;
+        }
+      }
+    }
+
+    throw new ConflictException('Could not complete operation due to concurrent updates. Please retry.');
   }
 }

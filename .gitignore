@@ -61,3 +61,9 @@ graphify-out/
 
 # Local Claude Code instructions
 CLAUDE.md
+
+# Local/temp artifacts
+.sixth/
+fix.js
+fix2.js
+shared.tar.gz

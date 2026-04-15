@@ -172,7 +172,12 @@ export class BillingService {
   }
 
   private async handleSubscriptionActivated(payload: Record<string, unknown>): Promise<void> {
-    const sub = payload['subscription'] as { id: string; current_start: number; current_end: number };
+    const sub = this.extractSubscription(payload);
+    if (!sub?.id || !this.isNumber(sub.current_start) || !this.isNumber(sub.current_end)) {
+      this.logger.warn('Skipping subscription.activated webhook due to invalid payload shape');
+      return;
+    }
+
     await this.prisma.subscription.updateMany({
       where: { razorpaySubscriptionId: sub.id },
       data: {
@@ -184,7 +189,12 @@ export class BillingService {
   }
 
   private async handleSubscriptionCharged(payload: Record<string, unknown>): Promise<void> {
-    const sub = payload['subscription'] as { id: string; current_start: number; current_end: number };
+    const sub = this.extractSubscription(payload);
+    if (!sub?.id || !this.isNumber(sub.current_start) || !this.isNumber(sub.current_end)) {
+      this.logger.warn('Skipping subscription.charged webhook due to invalid payload shape');
+      return;
+    }
+
     await this.prisma.subscription.updateMany({
       where: { razorpaySubscriptionId: sub.id },
       data: {
@@ -196,7 +206,12 @@ export class BillingService {
   }
 
   private async handleSubscriptionCancelled(payload: Record<string, unknown>): Promise<void> {
-    const sub = payload['subscription'] as { id: string };
+    const sub = this.extractSubscription(payload);
+    if (!sub?.id) {
+      this.logger.warn('Skipping subscription.cancelled webhook due to missing subscription id');
+      return;
+    }
+
     await this.prisma.subscription.updateMany({
       where: { razorpaySubscriptionId: sub.id },
       data: { status: SubscriptionStatus.CANCELED, cancelAtPeriodEnd: true },
@@ -204,7 +219,12 @@ export class BillingService {
   }
 
   private async handleSubscriptionPaused(payload: Record<string, unknown>): Promise<void> {
-    const sub = payload['subscription'] as { id: string };
+    const sub = this.extractSubscription(payload);
+    if (!sub?.id) {
+      this.logger.warn('Skipping subscription.paused webhook due to missing subscription id');
+      return;
+    }
+
     await this.prisma.subscription.updateMany({
       where: { razorpaySubscriptionId: sub.id },
       data: { status: SubscriptionStatus.UNPAID },
@@ -212,13 +232,69 @@ export class BillingService {
   }
 
   private async handlePaymentFailed(payload: Record<string, unknown>): Promise<void> {
-    const sub = payload['subscription'] as { id: string } | undefined;
-    if (sub) {
-      await this.prisma.subscription.updateMany({
-        where: { razorpaySubscriptionId: sub.id },
-        data: { status: SubscriptionStatus.PAST_DUE },
-      });
+    const subId = this.extractSubscription(payload)?.id
+      ?? this.extractSubscriptionIdFromPayment(payload);
+
+    if (!subId) {
+      this.logger.warn('Skipping payment.failed webhook due to missing subscription id');
+      return;
     }
+
+    await this.prisma.subscription.updateMany({
+      where: { razorpaySubscriptionId: subId },
+      data: { status: SubscriptionStatus.PAST_DUE },
+    });
+  }
+
+  private extractSubscription(payload: Record<string, unknown>): {
+    id?: string;
+    current_start?: number;
+    current_end?: number;
+  } | null {
+    const sub = payload['subscription'];
+    if (!sub || typeof sub !== 'object') return null;
+
+    const subObj = sub as Record<string, unknown>;
+    if (typeof subObj['id'] === 'string') {
+      return {
+        id: subObj['id'],
+        current_start: this.toOptionalNumber(subObj['current_start']),
+        current_end: this.toOptionalNumber(subObj['current_end']),
+      };
+    }
+
+    const entity = subObj['entity'];
+    if (!entity || typeof entity !== 'object') return null;
+    const entityObj = entity as Record<string, unknown>;
+
+    if (typeof entityObj['id'] !== 'string') return null;
+
+    return {
+      id: entityObj['id'],
+      current_start: this.toOptionalNumber(entityObj['current_start']),
+      current_end: this.toOptionalNumber(entityObj['current_end']),
+    };
+  }
+
+  private extractSubscriptionIdFromPayment(payload: Record<string, unknown>): string | null {
+    const payment = payload['payment'];
+    if (!payment || typeof payment !== 'object') return null;
+
+    const paymentObj = payment as Record<string, unknown>;
+    const entity = paymentObj['entity'];
+    if (!entity || typeof entity !== 'object') return null;
+
+    const entityObj = entity as Record<string, unknown>;
+    const subscriptionId = entityObj['subscription_id'];
+    return typeof subscriptionId === 'string' ? subscriptionId : null;
+  }
+
+  private toOptionalNumber(value: unknown): number | undefined {
+    return typeof value === 'number' ? value : undefined;
+  }
+
+  private isNumber(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value);
   }
 
   private getPlanId(tier: PlanTier): string {

@@ -73,7 +73,14 @@ export class BillingController {
     await this.redis.set(idempotencyKey, 'PROCESSING', 172800);
 
     try {
-      await this.billingService.handleWebhookEvent(eventType, payload['payload'] as Record<string, unknown>);
+      const nestedPayload = payload['payload'];
+      const normalizedPayload = (
+        nestedPayload && typeof nestedPayload === 'object'
+          ? nestedPayload
+          : payload
+      ) as Record<string, unknown>;
+
+      await this.billingService.handleWebhookEvent(eventType, normalizedPayload);
       await this.redis.set(idempotencyKey, 'DONE', 172800);
     } catch (err) {
       // On failure, delete the key so the next retry can reprocess
