@@ -212,7 +212,9 @@ export class AwsProvider implements ICloudProvider {
           const currency = group.Metrics?.['UnblendedCost']?.Unit ?? 'USD';
           const usageQuantity = parseFloat(group.Metrics?.['UsageQuantity']?.Amount ?? '0');
 
-          if (amount > 0) {
+          // Keep rows when there is real usage even if credits offset cost to 0,
+          // and also keep non-zero amounts (including negative credit adjustments).
+          if (amount !== 0 || usageQuantity > 0) {
             results.push({
               date,
               service,

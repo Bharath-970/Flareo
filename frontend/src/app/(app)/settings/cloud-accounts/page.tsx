@@ -275,12 +275,14 @@ export default function SettingsCloudAccountsPage() {
   const [rotatingAccount, setRotatingAccount] = useState<CloudAccount | null>(null);
   const [upgradingAccount, setUpgradingAccount] = useState<CloudAccount | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['cloud-accounts'],
     queryFn: async () => {
       const res = await api.get<{ data: CloudAccount[] }>('/cloud-accounts');
       return res.data.data;
     },
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   const deleteMutation = useMutation({
@@ -321,6 +323,17 @@ export default function SettingsCloudAccountsPage() {
       {isLoading ? (
         <div className="flex items-center justify-center h-40">
           <div className="animate-spin h-6 w-6 border-2 border-blue-600 border-t-transparent rounded-full" />
+        </div>
+      ) : isError ? (
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-8 text-center">
+          <h3 className="font-semibold text-red-800 mb-1">Couldn&apos;t load cloud accounts</h3>
+          <p className="text-red-700 text-sm mb-4">Please refresh this section to sync latest account data.</p>
+          <button
+            onClick={() => void refetch()}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-red-600 text-white rounded-xl text-sm font-semibold hover:bg-red-700 transition-all"
+          >
+            <RefreshCw className="h-4 w-4" /> Retry
+          </button>
         </div>
       ) : !data || data.length === 0 ? (
         <div className="bg-white border-2 border-dashed border-stone-200 rounded-2xl p-12 text-center">

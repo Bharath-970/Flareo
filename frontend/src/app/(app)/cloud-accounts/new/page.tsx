@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
+import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { CloudProvider } from '@flareo/shared';
 import { Lock, Eye, Shield, Copy, Check, ExternalLink } from 'lucide-react';
@@ -32,6 +33,7 @@ interface AwsSetupData {
 
 function AwsIamRoleTab({ accountName }: { accountName: string }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [setupData, setSetupData] = useState<AwsSetupData | null>(null);
   const [roleArn, setRoleArn] = useState('');
   const [enableOptimizations, setEnableOptimizations] = useState(false);
@@ -83,6 +85,10 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
         externalId: setupData.externalId,
         permissionLevel: enableOptimizations ? 'READ_WRITE' : 'READ_ONLY',
       });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['cloud-accounts'] }),
+        queryClient.invalidateQueries({ queryKey: ['cloud-accounts-list'] }),
+      ]);
       router.push('/cloud-accounts');
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
@@ -200,6 +206,7 @@ function AwsIamRoleTab({ accountName }: { accountName: string }) {
 
 function AwsKeysTab({ accountName }: { accountName: string }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { register, handleSubmit } = useForm<Record<string, string>>();
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -218,6 +225,10 @@ function AwsKeysTab({ accountName }: { accountName: string }) {
           region: formData.region || 'us-east-1',
         },
       });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['cloud-accounts'] }),
+        queryClient.invalidateQueries({ queryKey: ['cloud-accounts-list'] }),
+      ]);
       router.push('/cloud-accounts');
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
