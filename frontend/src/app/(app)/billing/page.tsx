@@ -111,6 +111,8 @@ export default function BillingPage() {
       return res.data.data.slice(0, 5);
     },
     staleTime: 2 * 60_000,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
   });
 
   const isLoading = summaryLoading || accountsLoading;

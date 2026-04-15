@@ -1,4 +1,4 @@
-import { Controller, Param, ParseUUIDPipe, Post, Logger } from '@nestjs/common';
+import { Controller, Get, Param, ParseUUIDPipe, Post, Logger } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
@@ -19,6 +19,36 @@ export class CostSyncController {
     private readonly prisma: PrismaService,
     @InjectQueue(COST_SYNC_QUEUE) private readonly syncQueue: Queue,
   ) { }
+
+  @Get('jobs')
+  async getRecentJobs(@CurrentUser() user: JwtUser) {
+    const jobs = await this.prisma.syncJob.findMany({
+      where: {
+        cloudAccount: {
+          organizationId: user.organizationId,
+        },
+      },
+      select: {
+        id: true,
+        status: true,
+        startedAt: true,
+        completedAt: true,
+        cloudAccount: {
+          select: {
+            name: true,
+            provider: true,
+          },
+        },
+      },
+      orderBy: [
+        { startedAt: 'desc' },
+        { createdAt: 'desc' },
+      ],
+      take: 25,
+    });
+
+    return jobs;
+  }
 
   @Post('accounts/:accountId/sync')
   @Roles(Role.ADMIN, Role.FINANCE)
