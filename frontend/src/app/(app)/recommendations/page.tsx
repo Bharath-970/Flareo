@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { CloudProvider } from '@flareo/shared';
+import Link from 'next/link';
+import { CloudProvider, PlanTier } from '@flareo/shared';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { useToast } from '@/components/ui/Toaster';
@@ -597,6 +598,9 @@ function ApplyModal({
 export default function RecommendationsPage() {
   const { organization } = useAuthStore();
   const currency = organization?.currency ?? 'INR';
+  const tier = (organization?.subscription?.tier as PlanTier | undefined) ?? PlanTier.STARTER;
+  const canUseRecommendations =
+    tier === PlanTier.PROFESSIONAL || tier === PlanTier.ENTERPRISE;
   const queryClient = useQueryClient();
   const toast = useToast();
   const [applyingRec, setApplyingRec] = useState<Recommendation | null>(null);
@@ -612,6 +616,7 @@ export default function RecommendationsPage() {
       ]);
       return { recommendations: recs.data.data, savingsTotal: savings.data.data.totalMonthlySavingsOpportunity };
     },
+    enabled: canUseRecommendations,
     staleTime: 5 * 60_000,
   });
 
@@ -659,6 +664,31 @@ export default function RecommendationsPage() {
           : b.priority - a.priority,
       );
   }, [data?.recommendations, effortFilter, sortBy]);
+
+  if (!canUseRecommendations) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Recommendations</h1>
+          <p className="text-gray-500 mt-1">AI-powered cost optimization suggestions</p>
+        </div>
+
+        <div className="bg-blue-50 border border-blue-200 rounded-xl p-6 text-center">
+          <AlertTriangle className="h-10 w-10 text-blue-500 mx-auto mb-3" />
+          <p className="font-semibold text-blue-900">Professional Plan Required</p>
+          <p className="text-sm text-blue-700 mt-1">
+            Recommendations are available on Professional and Enterprise plans.
+          </p>
+          <Link
+            href="/settings/billing"
+            className="inline-flex items-center gap-2 mt-4 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700"
+          >
+            Upgrade Plan
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (isLoading) return <TableSkeleton rows={5} />;
   if (isError) return (

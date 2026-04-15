@@ -36,7 +36,7 @@ const nextConfig = {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com",
+              "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://cdn.razorpay.com",
               "frame-src https://api.razorpay.com",
               "connect-src 'self' https://api.flareo.in wss://api.flareo.in ws://localhost:3000 https://api.razorpay.com https://lumberjack.razorpay.com",
               "img-src 'self' data: https://avatars.githubusercontent.com https://lh3.googleusercontent.com https://epcqghieikhdyjittytq.supabase.co",

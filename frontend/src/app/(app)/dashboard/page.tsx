@@ -18,7 +18,7 @@ import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
-import { formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow, formatDistanceToNowStrict } from 'date-fns';
 import { SpaceEmpty } from '@/components/ui/SpaceEmpty';
 
 interface DashboardSummary {
@@ -63,6 +63,7 @@ interface CloudAccountListItem {
   name: string;
   provider: string;
   status?: string;
+  lastSyncAt?: string | null;
 }
 
 function getGreeting(firstName: string) {
@@ -149,7 +150,7 @@ export default function DashboardPage() {
   const currency = organization?.currency ?? 'INR';
   const isDark = theme === 'dark';
 
-  const { data: summary, isLoading: summaryLoading, isError: summaryError, dataUpdatedAt } = useQuery({
+  const { data: summary, isLoading: summaryLoading, isError: summaryError } = useQuery({
     queryKey: ['dashboard-summary'],
     queryFn: async () => {
       const res = await api.get<{ data: DashboardSummary }>('/analytics/dashboard');
@@ -205,6 +206,31 @@ export default function DashboardPage() {
   const { error: toastError, success: toastSuccess, loading: toastLoading } = useToast();
   const canTriggerManualSync = role === Role.ADMIN || role === Role.FINANCE;
   const syncableAccounts = cloudAccounts.filter((account) => account.status === 'ACTIVE' || !account.status);
+  const monitoredAccountsCount = syncableAccounts.length;
+
+  const latestSyncDate = cloudAccounts
+    .map((account) => account.lastSyncAt)
+    .filter((value): value is string => Boolean(value))
+    .map((value) => new Date(value))
+    .filter((date) => !Number.isNaN(date.getTime()))
+    .sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+
+  const latestSyncExact = latestSyncDate
+    ? latestSyncDate.toLocaleString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZoneName: 'short',
+    })
+    : 'Not synced yet';
+
+  const latestSyncRelative = latestSyncDate
+    ? formatDistanceToNowStrict(latestSyncDate, { addSuffix: true })
+    : null;
 
   // Manual sync mutation
   const syncMutation = useMutation({
@@ -326,16 +352,16 @@ export default function DashboardPage() {
         {/* Monitoring chip — system feels alive (death mode #19) */}
         {summary && summary.connectedAccounts > 0 && (
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800/40">
+            <div className="flex flex-col gap-0.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800/40">
+              <div className="flex items-center gap-1.5">
               <Radio className="h-3 w-3 text-emerald-500 animate-pulse" />
               <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                Monitoring {summary.connectedAccounts} account{summary.connectedAccounts > 1 ? 's' : ''}
+                Monitoring {monitoredAccountsCount} active account{monitoredAccountsCount > 1 ? 's' : ''}
               </span>
-              {dataUpdatedAt > 0 && (
-                <span className="text-xs text-emerald-500">
-                  · {formatDistanceToNow(new Date(dataUpdatedAt), { addSuffix: true })}
-                </span>
-              )}
+              </div>
+              <span className="text-[11px] text-emerald-600 dark:text-emerald-300">
+                Last sync: {latestSyncExact}{latestSyncRelative ? ` (${latestSyncRelative})` : ''}
+              </span>
             </div>
             {/* Manual sync button */}
             <button
