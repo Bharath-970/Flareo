@@ -11,13 +11,24 @@ import { ConfigService } from '@nestjs/config';
 import { Server, Socket } from 'socket.io';
 import { JwtPayload } from '../auth/types/jwt-payload.type';
 
+const SOCKET_ALLOWED_ORIGINS = process.env['ALLOWED_ORIGINS']
+  ? process.env['ALLOWED_ORIGINS'].split(',').map((o) => o.trim())
+  : process.env['NODE_ENV'] === 'production'
+    ? ['https://www.flareo.in', 'https://flareo.in', 'https://app.flareo.in']
+    : ['http://localhost:3001', 'http://localhost:3000'];
+
 @WebSocketGateway({
   path: '/api/v1/socket.io/',
   transports: ['websocket', 'polling'],
   cors: {
-    origin: process.env['NODE_ENV'] === 'production'
-      ? ['https://www.flareo.in', 'https://flareo.in']
-      : ['http://localhost:3001', 'http://localhost:3000'],
+    origin: (origin, callback) => {
+      // Socket clients may omit Origin (native/mobile); allow those.
+      if (!origin || SOCKET_ALLOWED_ORIGINS.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error(`Socket origin not allowed: ${origin}`), false);
+    },
     credentials: true,
   },
 })

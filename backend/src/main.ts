@@ -76,7 +76,7 @@ async function bootstrap(): Promise<void> {
     ? process.env['ALLOWED_ORIGINS'].split(',').map((o) => o.trim())
     : isDev
       ? ['http://localhost:3001', 'http://localhost:3000']
-      : ['https://www.flareo.in', 'https://flareo.in'];
+      : ['https://www.flareo.in', 'https://flareo.in', 'https://app.flareo.in'];
 
   app.enableCors({
     origin: allowedOrigins,
