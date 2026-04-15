@@ -77,6 +77,7 @@ export default function BillingPage() {
   });
 
   const currency = organization?.currency ?? 'INR';
+  const paymentActivated = Boolean(sub?.currentPeriodStart && sub?.currentPeriodEnd);
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -119,14 +120,19 @@ export default function BillingPage() {
           const isUpgrade = currentTier ? tierRank[tier] > tierRank[currentTier] : false;
           const isDowngrade = currentTier ? tierRank[tier] < tierRank[currentTier] : false;
           const isLateralSwitch = Boolean(currentTier) && !isUpgrade && !isDowngrade && !isCurrent;
-          const isSelfServeAllowed = !currentTier || isUpgrade;
+          const canChangePendingSubscription = Boolean(currentTier) && !paymentActivated;
+          const isSelfServeAllowed = !currentTier || isUpgrade || canChangePendingSubscription;
           const actionLabel = !currentTier
             ? `Subscribe to ${plan.name}`
             : isUpgrade
               ? `Upgrade to ${plan.name}`
               : isDowngrade
-                ? `Contact support to downgrade`
-                : `Contact support to switch`;
+                ? canChangePendingSubscription
+                  ? `Downgrade to ${plan.name}`
+                  : 'Contact support to downgrade'
+                : canChangePendingSubscription
+                  ? `Switch to ${plan.name}`
+                  : 'Contact support to switch';
 
           return (
             <div
@@ -156,7 +162,7 @@ export default function BillingPage() {
               <button
                 onClick={() => {
                   if (!isSelfServeAllowed) {
-                    setError('Downgrades and plan switches are currently handled by support. Contact sales@flareo.in.');
+                    setError('Downgrades and plan switches are handled by support after billing activation. Contact sales@flareo.in.');
                     return;
                   }
                   subscribeMutation.mutate(tier);

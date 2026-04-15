@@ -33,8 +33,30 @@ export class BillingService {
       if (existingSub.tier === tier) {
         throw new BadRequestException('You are already on this plan');
       }
-      throw new BadRequestException(
-        'Plan changes are currently handled by support. Please contact sales@flareo.in to change your plan.',
+
+      const paymentActivated = Boolean(existingSub.currentPeriodStart && existingSub.currentPeriodEnd);
+      if (!paymentActivated) {
+        // Subscription exists but billing hasn't started yet; allow replacing the pending subscription.
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          await (this.razorpay.subscriptions.cancel as any)(existingSub.razorpaySubscriptionId, true);
+        } catch (error) {
+          this.logger.warn(
+            `Failed to cancel pending subscription ${existingSub.razorpaySubscriptionId}: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      }
+
+      if (paymentActivated) {
+        throw new BadRequestException(
+          'Downgrades and plan switches are available after contacting support at sales@flareo.in once billing is active.',
+        );
+      }
+
+      this.logger.log(
+        `Replacing pending subscription for org ${organizationId}: ${existingSub.tier} -> ${tier}`,
       );
     }
 

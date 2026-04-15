@@ -150,16 +150,24 @@ function InviteLinkSection({ orgId }: { orgId: string }) {
   const queryClient = useQueryClient();
   const [copied, setCopied] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  type InviteLinkPayload = { code: string; url: string };
+  type ApiEnvelope<T> = { data: T };
+
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['invite-link', orgId],
     queryFn: async () => {
-      const res = await api.get<{ code: string; url: string }>(`/organizations/${orgId}/invite-link`);
-      return res.data;
+      const res = await api.get<ApiEnvelope<InviteLinkPayload> | InviteLinkPayload>(`/organizations/${orgId}/invite-link`);
+      const payload = res.data as ApiEnvelope<InviteLinkPayload> | InviteLinkPayload;
+      return 'data' in payload ? payload.data : payload;
     },
   });
 
   const regenerateMutation = useMutation({
-    mutationFn: () => api.post<{ code: string; url: string }>(`/organizations/${orgId}/invite-link/regenerate`),
+    mutationFn: async () => {
+      const res = await api.post<ApiEnvelope<InviteLinkPayload> | InviteLinkPayload>(`/organizations/${orgId}/invite-link/regenerate`);
+      const payload = res.data as ApiEnvelope<InviteLinkPayload> | InviteLinkPayload;
+      return 'data' in payload ? payload.data : payload;
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['invite-link', orgId] }),
   });
 
@@ -180,6 +188,8 @@ function InviteLinkSection({ orgId }: { orgId: string }) {
       <p className="text-xs text-stone-500 mb-4">Anyone with this link can join your workspace as a Viewer.</p>
       {isLoading ? (
         <div className="h-10 flex items-center"><Loader2 className="h-4 w-4 animate-spin text-stone-400" /></div>
+      ) : isError || !data?.url ? (
+        <div className="text-xs text-red-500">Failed to load invite link. Click regenerate to create a new one.</div>
       ) : (
         <div className="flex gap-2">
           <div className="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2.5 text-xs font-mono text-stone-600 truncate">
