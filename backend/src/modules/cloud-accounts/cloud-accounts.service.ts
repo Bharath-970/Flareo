@@ -438,6 +438,8 @@ export class CloudAccountsService {
       throw new BadRequestException('Server is not configured for AWS connections. Please contact support.');
     }
 
+    this.logger.log(`Generated AWS setup instructions for org: ${organizationId}`);
+    
     return {
       externalId,
       flareoAccountId,

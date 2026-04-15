@@ -103,6 +103,8 @@ export class CostSyncService {
     startDate: Date,
     endDate: Date,
   ): Promise<{ recordsSynced: number }> {
+    this.logger.log(`Starting sync for account ${account.id} (${account.provider}) from ${startDate} to ${endDate}`);
+    
     const syncJob = await this.prisma.syncJob.create({
       data: {
         cloudAccountId: account.id,
@@ -115,22 +117,31 @@ export class CostSyncService {
 
     try {
       // Get decrypted credentials
+      this.logger.log(`Fetching decrypted credentials for account ${account.id}`);
       const credentials = await this.cloudAccountsService.getDecryptedCredentials(
         account.id,
         account.organizationId,
       );
 
       // Fetch cost data from provider
+      this.logger.log(`Getting provider instance for ${account.provider}`);
       const provider = this.cloudAccountsService.getProvider(
         account.provider as CloudProvider,
       );
+      
+      this.logger.log(`Fetching cost data from ${account.provider} for account ${account.id}`);
       const costData = await provider.getCostData(credentials, startDate, endDate);
+      this.logger.log(`Fetched ${costData.length} cost data points from ${account.provider}`);
 
       // Upsert cost records
+      this.logger.log(`Upserting cost records for account ${account.id}`);
       const recordsSynced = await this.upsertCostRecords(account.id, costData);
+      this.logger.log(`Upserted ${recordsSynced} records for account ${account.id}`);
 
       // Rebuild daily summaries for the date range
+      this.logger.log(`Rebuilding daily summaries for account ${account.id}`);
       await this.rebuildDailySummaries(account.id, startDate, endDate);
+      this.logger.log(`Rebuilt daily summaries for account ${account.id}`);
 
       this.eventEmitter.emit('sync.completed', {
         organizationId: account.organizationId,
@@ -158,9 +169,12 @@ export class CostSyncService {
         }),
       ]);
 
+      this.logger.log(`Sync completed successfully for account ${account.id}: ${recordsSynced} records synced`);
       return { recordsSynced };
     } catch (err) {
       const errorMessage = (err as Error).message;
+      this.logger.error(`Sync failed for account ${account.id}: ${errorMessage}`);
+      this.logger.error(`Error stack: ${(err as Error).stack}`);
 
       await this.prisma.$transaction([
         this.prisma.syncJob.update({

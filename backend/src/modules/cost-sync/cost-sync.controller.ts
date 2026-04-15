@@ -1,4 +1,4 @@
-import { Controller, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Controller, Param, ParseUUIDPipe, Post, Logger } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { InjectQueue } from '@nestjs/bull';
 import { Queue } from 'bull';
@@ -13,6 +13,8 @@ export const COST_SYNC_QUEUE = 'cost-sync';
 
 @Controller('cost-sync')
 export class CostSyncController {
+  private readonly logger = new Logger(CostSyncController.name);
+  
   constructor(
     private readonly prisma: PrismaService,
     @InjectQueue(COST_SYNC_QUEUE) private readonly syncQueue: Queue,
@@ -25,29 +27,38 @@ export class CostSyncController {
     @Param('accountId', ParseUUIDPipe) accountId: string,
     @CurrentUser() user: JwtUser,
   ) {
-    const account = await this.prisma.cloudAccount.findFirst({
-      where: { id: accountId, organizationId: user.organizationId, isActive: true },
-      select: { id: true, organizationId: true, provider: true },
-    });
+    try {
+      const account = await this.prisma.cloudAccount.findFirst({
+        where: { id: accountId, organizationId: user.organizationId, isActive: true },
+        select: { id: true, organizationId: true, provider: true },
+      });
 
-    if (!account) throw new NotFoundException('Cloud account not found');
+      if (!account) throw new NotFoundException('Cloud account not found');
 
-    const startDate = subDays(new Date(), 30);
-    const endDate = new Date();
+      const startDate = subDays(new Date(), 30);
+      const endDate = new Date();
 
-    // Enqueue instead of blocking HTTP request
-    const jobId = `manual-sync-${account.id}-${Date.now()}`;
-    await this.syncQueue.add(
-      {
-        cloudAccountId: account.id,
-        organizationId: account.organizationId,
-        provider: account.provider as CloudProvider,
-        startDate: startDate.toISOString(),
-        endDate: endDate.toISOString(),
-      },
-      { jobId, attempts: 3, backoff: { type: 'exponential', delay: 10000 } },
-    );
+      // Enqueue instead of blocking HTTP request
+      const jobId = `manual-sync-${account.id}-${Date.now()}`;
+      await this.syncQueue.add(
+        {
+          cloudAccountId: account.id,
+          organizationId: account.organizationId,
+          provider: account.provider as CloudProvider,
+          startDate: startDate.toISOString(),
+          endDate: endDate.toISOString(),
+        },
+        { jobId, attempts: 3, backoff: { type: 'exponential', delay: 10000 } },
+      );
 
-    return { message: 'Sync queued — check dashboard for results' };
+      return { message: 'Sync queued — check dashboard for results' };
+    } catch (error) {
+      // Log the full error for debugging
+      this.logger.error(
+        `Failed to queue sync for account ${accountId}: ${(error as Error).message}`,
+        (error as Error).stack,
+      );
+      throw error;
+    }
   }
 }

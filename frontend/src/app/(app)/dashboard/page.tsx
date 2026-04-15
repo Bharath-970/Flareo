@@ -221,9 +221,21 @@ export default function DashboardPage() {
       queryClient.invalidateQueries({ queryKey: ['cloud-accounts'] });
     },
     onError: (err: unknown) => {
-      const axiosErr = err as { response?: { data?: { message?: string } } };
+      const axiosErr = err as { response?: { data?: { message?: string; error?: string }; status?: number } };
+      const statusCode = axiosErr.response?.status;
       const msg = axiosErr.response?.data?.message ?? 'Sync failed. Please try again.';
-      toastError(msg);
+      
+      // Show more detailed error for debugging
+      let errorMsg = msg;
+      if (statusCode === 500) {
+        errorMsg = 'Internal server error. Check backend logs for details.';
+      } else if (statusCode === 404) {
+        errorMsg = 'Cloud account not found.';
+      } else if (statusCode === 429) {
+        errorMsg = 'Too many sync requests. Please wait before trying again.';
+      }
+      
+      toastError(errorMsg);
     },
   });
 
