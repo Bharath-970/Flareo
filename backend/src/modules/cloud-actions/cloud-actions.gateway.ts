@@ -11,11 +11,16 @@ import { ConfigService } from '@nestjs/config';
 import { Server, Socket } from 'socket.io';
 import { JwtPayload } from '../auth/types/jwt-payload.type';
 
-const SOCKET_ALLOWED_ORIGINS = process.env['ALLOWED_ORIGINS']
-  ? process.env['ALLOWED_ORIGINS'].split(',').map((o) => o.trim())
-  : process.env['NODE_ENV'] === 'production'
-    ? ['https://www.flareo.in', 'https://flareo.in', 'https://app.flareo.in']
-    : ['http://localhost:3001', 'http://localhost:3000'];
+const configuredOrigins = process.env['ALLOWED_ORIGINS']
+  ? process.env['ALLOWED_ORIGINS'].split(',').map((o) => o.trim()).filter(Boolean)
+  : [];
+
+const requiredProdOrigins = ['https://www.flareo.in', 'https://flareo.in', 'https://app.flareo.in'];
+const requiredDevOrigins = ['http://localhost:3001', 'http://localhost:3000'];
+
+const SOCKET_ALLOWED_ORIGINS = process.env['NODE_ENV'] === 'production'
+  ? Array.from(new Set([...requiredProdOrigins, ...configuredOrigins]))
+  : Array.from(new Set([...requiredDevOrigins, ...configuredOrigins]));
 
 @WebSocketGateway({
   path: '/api/v1/socket.io/',

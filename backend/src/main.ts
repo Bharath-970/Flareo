@@ -72,11 +72,16 @@ async function bootstrap(): Promise<void> {
   );
 
   // ─── CORS ───────────────────────────────────────────────────────────────────
-  const allowedOrigins = process.env['ALLOWED_ORIGINS']
-    ? process.env['ALLOWED_ORIGINS'].split(',').map((o) => o.trim())
-    : isDev
-      ? ['http://localhost:3001', 'http://localhost:3000']
-      : ['https://www.flareo.in', 'https://flareo.in', 'https://app.flareo.in'];
+  const configuredOrigins = process.env['ALLOWED_ORIGINS']
+    ? process.env['ALLOWED_ORIGINS'].split(',').map((o) => o.trim()).filter(Boolean)
+    : [];
+
+  const requiredProdOrigins = ['https://www.flareo.in', 'https://flareo.in', 'https://app.flareo.in'];
+  const requiredDevOrigins = ['http://localhost:3001', 'http://localhost:3000'];
+
+  const allowedOrigins = isDev
+    ? Array.from(new Set([...requiredDevOrigins, ...configuredOrigins]))
+    : Array.from(new Set([...requiredProdOrigins, ...configuredOrigins]));
 
   app.enableCors({
     origin: allowedOrigins,
