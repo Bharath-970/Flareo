@@ -4,7 +4,7 @@ import Redis from 'ioredis';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
-  private redisClient: Redis;
+  private redisClient!: Redis;
   private readonly logger = new Logger(RedisService.name);
 
   constructor(private readonly configService: ConfigService) {}

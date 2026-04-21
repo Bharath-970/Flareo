@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
@@ -93,10 +93,10 @@ export class CostSyncService implements OnModuleInit {
         endDate: endDate.toISOString(),
       },
       {
-        singletonKey: `initial-sync-${payload.cloudAccountId}`,
-        retryLimit: 3,
-        retryDelay: 10,
-        retryBackoff: true,
+        jobId: `initial-sync-${payload.cloudAccountId}`,
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 10000 },
+        removeOnComplete: true,
       },
     );
   }
