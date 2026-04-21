@@ -5,6 +5,7 @@ import { Request } from 'express';
 import * as crypto from 'crypto';
 import { BillingService } from './billing.service';
 import { RedisService } from '../../redis/redis.service';
+import { PrismaService } from '../../prisma/prisma.service';
 import { CurrentUser, JwtUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { IsEnum } from 'class-validator';
@@ -21,8 +22,9 @@ export class BillingController {
 
   constructor(
     private readonly billingService: BillingService,
-    private readonly configService: ConfigService,
+    private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    private readonly configService: ConfigService,
   ) { }
 
   @Post('subscribe')

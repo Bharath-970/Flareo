@@ -113,7 +113,7 @@ export class AnalyticsService {
 
   async getDashboardSummary(organizationId: string) {
     const cacheKey = `analytics:dashboard:${organizationId}`;
-    const cached = await this.redis.getJson(cacheKey);
+    const cached = await this.redis.getJson<any>(cacheKey);
     if (cached) return cached;
 
     const accounts = await this.getOrgAccounts(organizationId);

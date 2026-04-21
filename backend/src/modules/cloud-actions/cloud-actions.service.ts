@@ -10,6 +10,11 @@ import { CloudActionStatus, CloudActionType, CloudProvider, NotificationType } f
 import Decimal from 'decimal.js';
 import { addDays, addHours } from 'date-fns';
 import { Recommendation } from '@prisma/client';
+import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
+import { AwsActionsProvider } from './providers/aws-actions.provider';
+import { GcpActionsProvider } from './providers/gcp-actions.provider';
+import { AzureActionsProvider } from './providers/azure-actions.provider';
+import { DoActionsProvider } from './providers/do-actions.provider';
 
 export const CLOUD_ACTIONS_QUEUE = 'cloud-actions';
 
@@ -52,7 +57,12 @@ export class CloudActionsService {
     private readonly redis: RedisService,
     private readonly eventEmitter: EventEmitter2,
     private readonly auditLog: AuditLogService,
-    @InjectQueue(CLOUD_ACTIONS_QUEUE) private readonly queue: Queue,
+    @InjectQueue(CLOUD_ACTIONS_QUEUE) private readonly actionQueue: Queue,
+    private readonly cloudAccountsService: CloudAccountsService,
+    private readonly awsActions: AwsActionsProvider,
+    private readonly gcpActions: GcpActionsProvider,
+    private readonly azureActions: AzureActionsProvider,
+    private readonly doActions: DoActionsProvider,
   ) { }
 
   // ── Event listener ──────────────────────────────────────────────────────────
@@ -192,14 +202,10 @@ export class CloudActionsService {
     });
   }
 
-  private async clearStatsCache(orgId: string) {
-    if (orgId) await this.redis.del(`actions-stats:${orgId}`);
-  }
-
   async getStats(organizationId: string) {
     const cacheKey = `actions-stats:${organizationId}`;
-    const cached = await this.redis.getJson<any>(cacheKey);
-    if (cached) return cached;
+    const cached = await this.redis.get(cacheKey);
+    if (cached) return JSON.parse(cached);
 
     const accounts = await this.prisma.cloudAccount.findMany({
       where: { organizationId, isActive: true },
@@ -233,8 +239,12 @@ export class CloudActionsService {
       scheduledCount,
     };
 
-    await this.redis.setJson(cacheKey, result, 300); // Cache stats for 5 minutes
+    await this.redis.set(cacheKey, JSON.stringify(result), 300); // 5 min cache
     return result;
+  }
+
+  private async clearStatsCache(orgId: string) {
+    if (orgId) await this.redis.del(`actions-stats:${orgId}`);
   }
 
   // ── Actions ─────────────────────────────────────────────────────────────────
@@ -270,10 +280,10 @@ export class CloudActionsService {
 
     // Queue for execution
     try {
-      await this.queue.add({ actionId: id }, {
-        jobId: `exec-${id}`, // Deterministic ID prevents duplicate jobs in Bull
+      await this.actionQueue.add({ actionId: id }, {
+        jobId: `exec-${id}`, // Prevent duplicate execution
         attempts: 3,
-        backoff: { type: 'exponential', delay: 5000 }
+        backoff: { type: 'exponential', delay: 5000 },
       });
     } catch (queueErr) {
       this.logger.error(`Failed to queue action ${id}: ${(queueErr as Error).message}`);
@@ -352,7 +362,7 @@ export class CloudActionsService {
     }
 
     // Queue the rollback job
-    await this.queue.add(
+    await this.actionQueue.add(
       { actionId: id, isRollback: true },
       { attempts: 3, backoff: { type: 'exponential', delay: 5000 } },
     );
@@ -466,7 +476,7 @@ export class CloudActionsService {
     });
 
     for (const action of due) {
-      await this.queue.add({ actionId: action.id }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } });
+      await this.actionQueue.add({ actionId: action.id }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } });
       this.logger.log(`Dispatched scheduled action ${action.id}`);
     }
   }
@@ -506,45 +516,16 @@ export class CloudActionsService {
       return 0;
     }
 
-    // Redis-backed daily limit with atomic check+increment via Lua script
-    const today = new Date().toISOString().slice(0, 10);
-    const dailyKey = `autopilot:executed:${organizationId}:${today}`;
+    const lockKey = `autopilot:limit:${organizationId}:${new Date().toISOString().split('T')[0]}`;
+    const currentCountStr = await this.redis.get(lockKey);
+    const currentCount = currentCountStr ? parseInt(currentCountStr, 10) : 0;
     const DAILY_LIMIT = 10;
 
-    // Atomic Lua script: check counter, increment if under limit, return remaining slots
-    const luaScript = `
-      local key = KEYS[1]
-      local limit = tonumber(ARGV[1])
-      local ttl = tonumber(ARGV[2])
-      local current = tonumber(redis.call('GET', key) or '0')
-      if current >= limit then
-        return -1
-      end
-      local newCount = redis.call('INCR', key)
-      if newCount == 1 then
-        redis.call('EXPIRE', key, ttl)
-      end
-      return newCount
-    `;
-
-    let currentCount: number;
-    try {
-      const result = await this.redis.getClient().eval(luaScript, 1, dailyKey, String(DAILY_LIMIT), '90000');
-      currentCount = result as number;
-    } catch {
-      // Fail-safe: if Redis is unavailable, skip autopilot entirely
-      this.logger.error('Redis unavailable — autopilot disabled for safety');
-      return 0;
-    }
-
-    if (currentCount < 0) {
+    if (currentCount >= DAILY_LIMIT) {
       this.logger.warn(`Autopilot daily limit (${DAILY_LIMIT}) reached for org ${organizationId}`);
       return 0;
     }
-    if (isNaN(currentCount)) {
-      this.logger.error('Invalid Redis counter value — skipping autopilot');
-      return 0;
-    }
+    
     const remaining = DAILY_LIMIT - currentCount;
 
     const accounts = await this.prisma.cloudAccount.findMany({
@@ -569,7 +550,15 @@ export class CloudActionsService {
         where: { id: action.id },
         data: { status: CloudActionStatus.APPROVED, approvedBy: null, approvedAt: new Date() },
       });
-      await this.queue.add({ actionId: action.id }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } });
+      await this.actionQueue.add({ actionId: action.id }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } });
+
+      // Increment autopilot daily counter
+      await this.redis.incr(lockKey);
+      // Set 24h expire if new key
+      if (currentCount === 0) {
+        await this.redis.expire(lockKey, 86400);
+      }
+
       count++;
     }
 
@@ -735,6 +724,179 @@ export class CloudActionsService {
     });
     if (!action) throw new NotFoundException('Action not found');
     return action;
+  }
+
+  async executeActionInternal(id: string): Promise<void> {
+    const action = await this.findById(id);
+    await this.prisma.cloudAction.update({ 
+      where: { id }, 
+      data: { status: CloudActionStatus.EXECUTING } 
+    });
+
+    try {
+      const credentials = await this.cloudAccountsService.getDecryptedCredentials(
+        action.cloudAccountId, 
+        action.cloudAccount.organizationId
+      );
+
+      switch (action.cloudAccount.provider) {
+        case 'AWS':
+          await this.handleAwsAction(action, credentials);
+          break;
+        case 'GCP':
+          await this.handleGcpAction(action, credentials);
+          break;
+        case 'AZURE':
+          await this.handleAzureAction(action, credentials);
+          break;
+        case 'DIGITALOCEAN':
+          await this.handleDoAction(action, credentials);
+          break;
+        default:
+          throw new Error(`Unsupported provider: ${action.cloudAccount.provider}`);
+      }
+
+      await this.markExecuted(id);
+    } catch (err) {
+      await this.markFailed(id, (err as Error).message);
+      throw err;
+    }
+  }
+
+  async rollbackActionInternal(id: string): Promise<void> {
+    const action = await this.findById(id);
+    await this.prisma.cloudAction.update({ 
+      where: { id }, 
+      data: { status: CloudActionStatus.EXECUTING } 
+    });
+
+    try {
+      const credentials = await this.cloudAccountsService.getDecryptedCredentials(
+        action.cloudAccountId, 
+        action.cloudAccount.organizationId
+      );
+
+      switch (action.cloudAccount.provider) {
+        case 'AWS':
+          await this.handleAwsRollback(action, credentials);
+          break;
+        case 'GCP':
+          await this.handleGcpRollback(action, credentials);
+          break;
+        case 'AZURE':
+          await this.handleAzureRollback(action, credentials);
+          break;
+        case 'DIGITALOCEAN':
+          await this.handleDoRollback(action, credentials);
+          break;
+        default:
+          throw new Error(`Unsupported provider: ${action.cloudAccount.provider}`);
+      }
+
+      await this.prisma.cloudAction.update({
+        where: { id },
+        data: { status: CloudActionStatus.EXECUTED, rolledBackAt: new Date() },
+      });
+    } catch (err) {
+      this.logger.error(`Rollback failed for action ${id}: ${(err as Error).message}`);
+      await this.prisma.cloudAction.update({
+        where: { id },
+        data: { status: CloudActionStatus.FAILED, errorMessage: `Rollback failed: ${(err as Error).message}` },
+      });
+      throw err;
+    }
+  }
+
+  private async handleAwsAction(action: any, creds: any) {
+    const region = action.region || 'us-east-1';
+    switch (action.type) {
+      case CloudActionType.STOP_EC2_INSTANCE:
+        await this.awsActions.stopInstance(creds, action.resourceId, region);
+        break;
+      case CloudActionType.RELEASE_ELASTIC_IP:
+        await this.awsActions.releaseElasticIp(creds, action.resourceId, region);
+        break;
+      case CloudActionType.DELETE_EBS_VOLUME:
+        await this.awsActions.deleteVolume(creds, action.resourceId, region);
+        break;
+      case CloudActionType.DELETE_S3_BUCKET:
+        await this.awsActions.deleteS3Bucket(creds, action.resourceId, region);
+        break;
+      case CloudActionType.DOWNSIZE_RDS_INSTANCE:
+        // RDS downsizing logic usually needs target class from metadata
+        const targetClass = (action.evidence as any)?.targetClass || 'db.t3.micro';
+        await this.awsActions.downsizeRdsInstance(creds, action.resourceId, region, targetClass);
+        break;
+    }
+  }
+
+  private async handleAwsRollback(action: any, creds: any) {
+    const region = action.region || 'us-east-1';
+    switch (action.type) {
+      case CloudActionType.STOP_EC2_INSTANCE:
+        await this.awsActions.startInstance(creds, action.resourceId, region);
+        break;
+      case CloudActionType.DOWNSIZE_RDS_INSTANCE:
+        const originalClass = (action.evidence as any)?.originalClass || 'db.t3.medium';
+        await this.awsActions.resizeRdsInstance(creds, action.resourceId, region, originalClass);
+        break;
+    }
+  }
+
+  private async handleGcpAction(action: any, creds: any) {
+    const zone = action.region || 'us-central1-a';
+    switch (action.type) {
+      case CloudActionType.STOP_GCP_COMPUTE:
+        await this.gcpActions.stopComputeInstance(creds, action.resourceId, zone);
+        break;
+      case CloudActionType.RELEASE_GCP_STATIC_IP:
+        await this.gcpActions.releaseStaticIp(creds, action.resourceId, action.region!);
+        break;
+      case CloudActionType.DELETE_GCS_DISK:
+        await this.gcpActions.deleteComputeDisk(creds, action.resourceId, zone);
+        break;
+    }
+  }
+
+  private async handleGcpRollback(action: any, creds: any) {
+    const zone = action.region || 'us-central1-a';
+    if (action.type === CloudActionType.STOP_GCP_COMPUTE) {
+      await this.gcpActions.startComputeInstance(creds, action.resourceId, zone);
+    }
+  }
+
+  private async handleAzureAction(action: any, creds: any) {
+    switch (action.type) {
+      case CloudActionType.STOP_AZURE_VM:
+        await this.azureActions.stopVm(creds, action.resourceId);
+        break;
+      case CloudActionType.DELETE_AZURE_DISK:
+        await this.azureActions.deleteUnattachedDisk(creds, action.resourceId);
+        break;
+    }
+  }
+
+  private async handleAzureRollback(action: any, creds: any) {
+    if (action.type === CloudActionType.STOP_AZURE_VM) {
+      await this.azureActions.startVm(creds, action.resourceId);
+    }
+  }
+
+  private async handleDoAction(action: any, creds: any) {
+    switch (action.type) {
+      case CloudActionType.STOP_DO_DROPLET:
+        await this.doActions.powerOffDroplet(creds, action.resourceId);
+        break;
+      case CloudActionType.DELETE_DO_VOLUME:
+        await this.doActions.deleteVolume(creds, action.resourceId);
+        break;
+    }
+  }
+
+  private async handleDoRollback(action: any, creds: any) {
+    if (action.type === CloudActionType.STOP_DO_DROPLET) {
+      await this.doActions.powerOnDroplet(creds, action.resourceId);
+    }
   }
 
   private mapToActionType(rec: Recommendation, provider: CloudProvider): CloudActionType | null {

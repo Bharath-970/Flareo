@@ -1,110 +1,104 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
+  private redisClient: Redis;
   private readonly logger = new Logger(RedisService.name);
-  private client!: Redis;
 
-  constructor(private readonly configService: ConfigService) { }
+  constructor(private readonly configService: ConfigService) {}
 
-  onModuleInit(): void {
-    const redisUrl = this.configService.get<string>('redis.url', 'redis://localhost:6379');
+  onModuleInit() {
+    const redisUrl = this.configService.get<string>('redis.url');
+    if (!redisUrl) {
+      throw new Error('REDIS_URL is not defined in the configuration');
+    }
+    const options: any = {
+      maxRetriesPerRequest: null,
+      retryStrategy: (times) => {
+        const delay = Math.min(times * 50, 2000);
+        return delay;
+      }
+    };
 
-    this.client = new Redis(redisUrl, {
-      maxRetriesPerRequest: 3,
-      enableReadyCheck: true,
-      lazyConnect: false,
-      retryStrategy: (times: number) => {
-        if (times > 5) {
-          this.logger.error('Redis connection failed after 5 retries');
-          return null;
-        }
-        return Math.min(times * 200, 2000);
-      },
+    // Upstash and many cloud providers require TLS
+    if (redisUrl.startsWith('rediss://') || redisUrl.includes('upstash.io')) {
+      options.tls = {
+        rejectUnauthorized: false // Common for serverless Redis like Upstash
+      };
+    }
+
+    this.redisClient = new Redis(redisUrl, options);
+
+    this.redisClient.on('connect', () => {
+      this.logger.log('Connected to Redis');
     });
 
-    this.client.on('connect', () => this.logger.log('Redis connected'));
-    this.client.on('error', (err: Error) =>
-      this.logger.error(`Redis error: ${err.message}`),
-    );
-    this.client.on('reconnecting', () => this.logger.warn('Redis reconnecting...'));
+    this.redisClient.on('error', (err) => {
+      this.logger.error('Redis connection error', err);
+    });
   }
 
-  async onModuleDestroy(): Promise<void> {
-    await this.client.quit();
-    this.logger.log('Redis disconnected');
+  onModuleDestroy() {
+    this.redisClient.quit();
   }
 
   getClient(): Redis {
-    return this.client;
+    return this.redisClient;
   }
 
   async get(key: string): Promise<string | null> {
-    return this.client.get(key);
-  }
-
-  async setnx(key: string, value: string, ttlSeconds: number): Promise<boolean> {
-    const result = await this.client.set(key, value, 'EX', ttlSeconds, 'NX');
-    return result === 'OK';
+    return this.redisClient.get(key);
   }
 
   async set(key: string, value: string, ttlSeconds?: number): Promise<void> {
     if (ttlSeconds) {
-      await this.client.setex(key, ttlSeconds, value);
+      await this.redisClient.set(key, value, 'EX', ttlSeconds);
     } else {
-      await this.client.set(key, value);
+      await this.redisClient.set(key, value);
     }
   }
 
   async del(key: string): Promise<void> {
-    await this.client.del(key);
+    await this.redisClient.del(key);
   }
 
-  async incr(key: string): Promise<number> {
-    return this.client.incr(key);
-  }
-
-  async expire(key: string, ttlSeconds: number): Promise<void> {
-    await this.client.expire(key, ttlSeconds);
-  }
-
-  async exists(key: string): Promise<boolean> {
-    const count = await this.client.exists(key);
-    return count > 0;
+  async setJson(key: string, value: any, ttlSeconds?: number): Promise<void> {
+    const jsonValue = JSON.stringify(value);
+    await this.set(key, jsonValue, ttlSeconds);
   }
 
   async getJson<T>(key: string): Promise<T | null> {
-    const value = await this.client.get(key);
-    if (!value) return null;
+    const value = await this.get(key);
+    if (!value) {
+      return null;
+    }
     try {
       return JSON.parse(value) as T;
-    } catch {
+    } catch (err) {
+      this.logger.error(`Error parsing JSON from Redis for key: ${key}`, err);
       return null;
     }
   }
 
-  async setJson<T>(key: string, value: T, ttlSeconds?: number): Promise<void> {
-    await this.set(key, JSON.stringify(value), ttlSeconds);
+  async hset(key: string, field: string, value: string): Promise<void> {
+    await this.redisClient.hset(key, field, value);
   }
 
-  async invalidatePattern(pattern: string): Promise<void> {
-    // Use SCAN instead of KEYS to avoid blocking Redis in production
-    const keys: string[] = [];
-    const stream = this.client.scanStream({ match: pattern, count: 100 });
+  async hget(key: string, field: string): Promise<string | null> {
+    return this.redisClient.hget(key, field);
+  }
 
-    stream.on('data', (resultKeys: string[]) => {
-      keys.push(...resultKeys);
-    });
+  async hdel(key: string, field: string): Promise<void> {
+    await this.redisClient.hdel(key, field);
+  }
 
-    await new Promise<void>((resolve, reject) => {
-      stream.on('end', () => resolve());
-      stream.on('error', (err: Error) => reject(err));
-    });
+  async incr(key: string): Promise<number> {
+    return this.redisClient.incr(key);
+  }
 
-    if (keys.length > 0) {
-      await this.client.del(...keys);
-    }
+  async expire(key: string, seconds: number): Promise<void> {
+    await this.redisClient.expire(key, seconds);
   }
 }

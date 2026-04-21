@@ -174,7 +174,7 @@ export class AuthController {
 
     // Verify CSRF state — must match what we stored in Redis
     const stateKey = `oauth:state:${state}`;
-    const valid = await this.redis.exists(stateKey);
+    const valid = await this.redis.get(stateKey);
     if (!valid) return res.redirect(`${frontendUrl}/login?error=invalid_state`);
     await this.redis.del(stateKey);
 

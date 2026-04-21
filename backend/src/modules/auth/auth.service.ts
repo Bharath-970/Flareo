@@ -32,10 +32,10 @@ export class AuthService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
     private readonly redis: RedisService,
     private readonly notifications: NotificationsService,
+    private readonly configService: ConfigService,
+    private readonly jwtService: JwtService,
   ) { }
 
   async register(dto: RegisterDto, ipAddress?: string): Promise<AuthTokens> {
@@ -262,7 +262,8 @@ export class AuthService {
   private async sendOtpEmail(userId: string, email: string, firstName: string): Promise<void> {
     const otp = String(crypto.randomInt(100000, 1000000)); // 6-digit crypto-random
     const otpHash = crypto.createHash('sha256').update(otp).digest('hex');
-    await this.redis.set(`email:verify:${userId}`, otpHash, 900); // 15 min TTL
+    // Store in Redis (15 min TTL)
+    await this.redis.set(`email:verify:${userId}`, otpHash, 900);
     this.logger.debug(`[DEV] Verification OTP for ${email}: ${otp}`);
     await this.notifications.sendVerificationEmail(email, firstName, otp);
   }
@@ -343,9 +344,9 @@ export class AuthService {
     const client = new OAuth2Client(clientId, undefined, redirectUri);
 
     try {
-      // Generate a cryptographically random state value and store it in Redis (5-min TTL)
+      // Generate a cryptographically random state value and store it in Redis for 10 minutes
       const state = crypto.randomBytes(32).toString('hex');
-      await this.redis.set(`oauth:state:${state}`, '1', 300);
+      await this.redis.set(`oauth:state:${state}`, 'PENDING', 600);
 
       const url = client.generateAuthUrl({
         access_type: 'offline',

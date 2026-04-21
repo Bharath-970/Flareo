@@ -1,18 +1,19 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import { APP_GUARD } from '@nestjs/core';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { BullModule } from '@nestjs/bull';
 
 import { appConfig, appConfigSchema } from './config/app.config';
 import { databaseConfig, databaseConfigSchema } from './config/database.config';
-import { redisConfig, redisConfigSchema } from './config/redis.config';
 import { jwtConfig, jwtConfigSchema } from './config/jwt.config';
 import { encryptionConfig, encryptionConfigSchema } from './config/encryption.config';
 import { razorpayConfig, razorpayConfigSchema } from './config/razorpay.config';
 import { sendgridConfig, sendgridConfigSchema } from './config/sendgrid.config';
+import { redisConfig, redisConfigSchema } from './config/redis.config';
 
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
@@ -45,26 +46,26 @@ import * as Joi from 'joi';
       load: [
         appConfig,
         databaseConfig,
-        redisConfig,
         jwtConfig,
         encryptionConfig,
         razorpayConfig,
         sendgridConfig,
+        redisConfig,
       ],
       validationSchema: appConfigSchema
         .concat(databaseConfigSchema)
-        .concat(redisConfigSchema)
         .concat(jwtConfigSchema)
         .concat(encryptionConfigSchema)
         .concat(razorpayConfigSchema)
-        .concat(sendgridConfigSchema),
+        .concat(sendgridConfigSchema)
+        .concat(Joi.object(redisConfigSchema)),
       validationOptions: {
         allowUnknown: true,
         abortEarly: false,
       },
     }),
 
-    // ─── Rate Limiting (Redis-backed) ─────────────────────────────────────
+    // ─── Rate Limiting (In-memory) ────────────────────────────────────────
     ThrottlerModule.forRoot([
       {
         name: 'global',
@@ -72,6 +73,35 @@ import * as Joi from 'joi';
         limit: 100,   // 100 requests per minute per IP
       },
     ]),
+
+    // ─── Redis & Bull ─────────────────────────────────────────────────────
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const redisUrl = config.get<string>('redis.url');
+        if (!redisUrl) return { redis: {} };
+
+        try {
+          const url = new URL(redisUrl);
+          const isUpstash = url.hostname.includes('upstash.io');
+          const isTLS = url.protocol === 'rediss:' || isUpstash;
+
+          return {
+            redis: {
+              host: url.hostname,
+              port: parseInt(url.port, 10) || 6379,
+              username: url.username || 'default',
+              password: url.password,
+              tls: isTLS ? { rejectUnauthorized: false } : undefined,
+              maxRetriesPerRequest: null,
+            },
+          };
+        } catch (err) {
+          // Fallback to simple string if URL parsing fails
+          return { redis: redisUrl };
+        }
+      },
+    }),
 
     // ─── Cron Scheduling ──────────────────────────────────────────────────
     ScheduleModule.forRoot(),

@@ -1,9 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
-import { InjectQueue } from '@nestjs/bull';
-import { Queue } from 'bull';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
+import { InjectQueue } from '@nestjs/bull';
+import { Queue } from 'bull';
 // CloudAccount type will be fully available after `prisma generate`
 type CloudAccount = { id: string; provider: string; encryptedCreds: string; credIv: string; organizationId: string };
 import { SyncStatus } from '@flareo/shared';
@@ -23,15 +23,19 @@ export interface SyncJobData {
 }
 
 @Injectable()
-export class CostSyncService {
+export class CostSyncService implements OnModuleInit {
   private readonly logger = new Logger(CostSyncService.name);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly cloudAccountsService: CloudAccountsService,
     private readonly eventEmitter: EventEmitter2,
-    @InjectQueue(COST_SYNC_QUEUE) private readonly syncQueue: Queue<SyncJobData>,
+    @InjectQueue(COST_SYNC_QUEUE) private readonly syncQueue: Queue,
   ) { }
+
+  async onModuleInit(): Promise<void> {
+    this.logger.log(`Worker registered for queue: ${COST_SYNC_QUEUE}`);
+  }
 
   async enqueueAllActiveAccounts(daysDelta = 2): Promise<void> {
     const accounts = await this.prisma.cloudAccount.findMany({
@@ -44,7 +48,7 @@ export class CostSyncService {
 
     let enqueued = 0;
     for (const account of accounts) {
-      const dateRange = `${startDate.toISOString().split('T')[0]}-${endDate.toISOString().split('T')[0]}`;
+      const jobId = `sync-${account.id}-${Date.now()}`;
       await this.syncQueue.add(
         {
           cloudAccountId: account.id,
@@ -54,11 +58,10 @@ export class CostSyncService {
           endDate: endDate.toISOString(),
         },
         {
-          jobId: `sync-${account.id}-${dateRange}`, // Prevent duplicate jobs for same account + date range
+          jobId,
           attempts: 3,
           backoff: { type: 'exponential', delay: 10000 },
-          removeOnComplete: 100,
-          removeOnFail: 50,
+          removeOnComplete: true,
         },
       );
       enqueued++;
@@ -81,6 +84,7 @@ export class CostSyncService {
     const endDate = endOfDay(new Date());
 
     await this.syncQueue.add(
+      COST_SYNC_QUEUE,
       {
         cloudAccountId: payload.cloudAccountId,
         organizationId: payload.organizationId,
@@ -89,11 +93,10 @@ export class CostSyncService {
         endDate: endDate.toISOString(),
       },
       {
-        jobId: `initial-sync-${payload.cloudAccountId}`,
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 10000 },
-        removeOnComplete: 10,
-        removeOnFail: 5,
+        singletonKey: `initial-sync-${payload.cloudAccountId}`,
+        retryLimit: 3,
+        retryDelay: 10,
+        retryBackoff: true,
       },
     );
   }

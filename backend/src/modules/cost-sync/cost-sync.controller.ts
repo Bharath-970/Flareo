@@ -14,7 +14,7 @@ export const COST_SYNC_QUEUE = 'cost-sync';
 @Controller('cost-sync')
 export class CostSyncController {
   private readonly logger = new Logger(CostSyncController.name);
-  
+
   constructor(
     private readonly prisma: PrismaService,
     @InjectQueue(COST_SYNC_QUEUE) private readonly syncQueue: Queue,
