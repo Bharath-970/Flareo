@@ -30,6 +30,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { BillingModule } from './modules/billing/billing.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { CloudActionsModule } from './modules/cloud-actions/cloud-actions.module';
+import { HealthModule } from './modules/health/health.module';
 import { AuditLogModule } from './common/services/audit-log.module';
 
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
@@ -130,6 +131,7 @@ import * as Joi from 'joi';
     NotificationsModule,
     BillingModule,
     ReportsModule,
+    HealthModule,
   ],
   providers: [
     // Global rate limiting — ThrottlerGuard must be first so it runs before auth
