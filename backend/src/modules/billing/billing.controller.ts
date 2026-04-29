@@ -71,8 +71,14 @@ export class BillingController {
       return { received: true, skipped: true };
     }
 
-    // Mark as processing
-    await this.redis.set(idempotencyKey, 'PROCESSING', 172800);
+    const claimed = await this.redis.setIfNotExists(
+      idempotencyKey,
+      'PROCESSING',
+      172800,
+    );
+    if (!claimed) {
+      return { received: true, skipped: true };
+    }
 
     try {
       const nestedPayload = payload['payload'];

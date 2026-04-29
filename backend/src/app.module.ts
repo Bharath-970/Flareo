@@ -1,11 +1,10 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConfigModule } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import { APP_GUARD } from '@nestjs/core';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { EventEmitterModule } from '@nestjs/event-emitter';
-import { BullModule } from '@nestjs/bull';
 
 import { appConfig, appConfigSchema } from './config/app.config';
 import { databaseConfig, databaseConfigSchema } from './config/database.config';
@@ -74,35 +73,6 @@ import * as Joi from 'joi';
         limit: 100,   // 100 requests per minute per IP
       },
     ]),
-
-    // ─── Redis & Bull ─────────────────────────────────────────────────────
-    BullModule.forRootAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => {
-        const redisUrl = config.get<string>('redis.url');
-        if (!redisUrl) return { redis: {} };
-
-        try {
-          const url = new URL(redisUrl);
-          const isUpstash = url.hostname.includes('upstash.io');
-          const isTLS = url.protocol === 'rediss:' || isUpstash;
-
-          return {
-            redis: {
-              host: url.hostname,
-              port: parseInt(url.port, 10) || 6379,
-              username: url.username || 'default',
-              password: url.password,
-              tls: isTLS ? { rejectUnauthorized: false } : undefined,
-              maxRetriesPerRequest: null,
-            },
-          };
-        } catch (err) {
-          // Fallback to simple string if URL parsing fails
-          return { redis: redisUrl };
-        }
-      },
-    }),
 
     // ─── Cron Scheduling ──────────────────────────────────────────────────
     ScheduleModule.forRoot(),

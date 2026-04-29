@@ -31,6 +31,7 @@ export class CloudActionsScheduler {
     this.dispatchRunning = true;
     try {
       await this.service.dispatchScheduledActions();
+      await this.service.dispatchApprovedActions();
     } finally {
       this.dispatchRunning = false;
     }

@@ -4,8 +4,6 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
-import { InjectQueue } from '@nestjs/bull';
-import { Queue } from 'bull';
 import { CloudActionStatus, CloudActionType, CloudProvider, NotificationType } from '@flareo/shared';
 import Decimal from 'decimal.js';
 import { addDays, addHours } from 'date-fns';
@@ -15,8 +13,6 @@ import { AwsActionsProvider } from './providers/aws-actions.provider';
 import { GcpActionsProvider } from './providers/gcp-actions.provider';
 import { AzureActionsProvider } from './providers/azure-actions.provider';
 import { DoActionsProvider } from './providers/do-actions.provider';
-
-export const CLOUD_ACTIONS_QUEUE = 'cloud-actions';
 
 // ── Verdict & Severity types ────────────────────────────────────────────────
 type Verdict = 'SAFE' | 'REVIEW' | 'INVESTIGATE' | 'UNKNOWN';
@@ -48,6 +44,11 @@ function getCurrencySymbol(code: string): string {
 // Keywords that suggest a resource might be critical even when idle
 const CRITICAL_NAME_PATTERNS = ['backup', 'fallback', 'dr', 'disaster', 'cron', 'batch', 'standby', 'replica', 'failover', 'secondary'];
 
+export interface ActionJobData {
+  actionId: string;
+  isRollback?: boolean;
+}
+
 @Injectable()
 export class CloudActionsService {
   private readonly logger = new Logger(CloudActionsService.name);
@@ -57,7 +58,6 @@ export class CloudActionsService {
     private readonly redis: RedisService,
     private readonly eventEmitter: EventEmitter2,
     private readonly auditLog: AuditLogService,
-    @InjectQueue(CLOUD_ACTIONS_QUEUE) private readonly actionQueue: Queue,
     private readonly cloudAccountsService: CloudAccountsService,
     private readonly awsActions: AwsActionsProvider,
     private readonly gcpActions: GcpActionsProvider,
@@ -278,22 +278,7 @@ export class CloudActionsService {
       },
     });
 
-    // Queue for execution
-    try {
-      await this.actionQueue.add({ actionId: id }, {
-        jobId: `exec-${id}`, // Prevent duplicate execution
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 5000 },
-      });
-    } catch (queueErr) {
-      this.logger.error(`Failed to queue action ${id}: ${(queueErr as Error).message}`);
-      // Rollback status if queueing fails entirely
-      await this.prisma.cloudAction.update({
-        where: { id },
-        data: { status: CloudActionStatus.PENDING, approvedBy: null, approvedAt: null },
-      });
-      throw new Error('Failed to queue action for execution. Please try again.');
-    }
+    this.launchActionExecution({ actionId: id });
 
     await this.clearStatsCache(organizationId);
 
@@ -305,7 +290,7 @@ export class CloudActionsService {
       resourceId: id,
     });
 
-    this.logger.log(`Action ${id} approved by ${userId}, queued for execution`);
+    this.logger.log(`Action ${id} approved by ${userId} and dispatched for execution`);
   }
 
   async executeFromRecommendation(recommendationId: string, organizationId: string, userId: string): Promise<void> {
@@ -361,12 +346,6 @@ export class CloudActionsService {
       throw new BadRequestException('Rollback window has expired (24 hours)');
     }
 
-    // Queue the rollback job
-    await this.actionQueue.add(
-      { actionId: id, isRollback: true },
-      { attempts: 3, backoff: { type: 'exponential', delay: 5000 } },
-    );
-
     await this.prisma.cloudAction.update({
       where: { id },
       data: {
@@ -375,6 +354,8 @@ export class CloudActionsService {
         rolledBackBy: userId,
       },
     });
+
+    this.launchActionExecution({ actionId: id, isRollback: true });
 
     await this.clearStatsCache(organizationId);
 
@@ -386,7 +367,7 @@ export class CloudActionsService {
       resourceId: id,
     });
 
-    this.logger.log(`Rollback queued for action ${id} by ${userId}`);
+    this.logger.log(`Rollback dispatched for action ${id} by ${userId}`);
   }
 
   async markExecuted(id: string): Promise<void> {
@@ -453,31 +434,49 @@ export class CloudActionsService {
   }
 
   async dispatchScheduledActions(): Promise<void> {
-    // Atomic update: only select actions that are still APPROVED at time of update
-    // This prevents the same action from being dispatched twice in concurrent calls
-    const result = await this.prisma.cloudAction.updateMany({
-      where: {
-        status: CloudActionStatus.APPROVED,
-        scheduledExecuteAt: { lte: new Date() },
-      },
-      data: { status: CloudActionStatus.EXECUTING },
-    });
-
-    if (result.count === 0) return;
-
-    // Now fetch the actions we just transitioned to EXECUTING
+    const now = new Date();
     const due = await this.prisma.cloudAction.findMany({
       where: {
-        status: CloudActionStatus.EXECUTING,
-        scheduledExecuteAt: { lte: new Date() },
+        status: CloudActionStatus.APPROVED,
+        scheduledExecuteAt: { lte: now },
       },
-      select: { id: true },
-      take: result.count,
+      select: { id: true, scheduledExecuteAt: true },
     });
 
+    if (due.length === 0) return;
+
     for (const action of due) {
-      await this.actionQueue.add({ actionId: action.id }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } });
+      const claimed = await this.prisma.cloudAction.updateMany({
+        where: {
+          id: action.id,
+          status: CloudActionStatus.APPROVED,
+          scheduledExecuteAt: { lte: now },
+        },
+        data: { scheduledExecuteAt: null },
+      });
+
+      if (claimed.count === 0) {
+        continue;
+      }
+
+      this.launchActionExecution({ actionId: action.id });
       this.logger.log(`Dispatched scheduled action ${action.id}`);
+    }
+  }
+
+  async dispatchApprovedActions(limit = 20): Promise<void> {
+    const approved = await this.prisma.cloudAction.findMany({
+      where: {
+        status: CloudActionStatus.APPROVED,
+        scheduledExecuteAt: null,
+      },
+      select: { id: true },
+      orderBy: { approvedAt: 'asc' },
+      take: limit,
+    });
+
+    for (const action of approved) {
+      this.launchActionExecution({ actionId: action.id });
     }
   }
 
@@ -550,12 +549,11 @@ export class CloudActionsService {
         where: { id: action.id },
         data: { status: CloudActionStatus.APPROVED, approvedBy: null, approvedAt: new Date() },
       });
-      await this.actionQueue.add({ actionId: action.id }, { attempts: 3, backoff: { type: 'exponential', delay: 5000 } });
+      this.launchActionExecution({ actionId: action.id });
 
       // Increment autopilot daily counter
-      await this.redis.incr(lockKey);
-      // Set 24h expire if new key
-      if (currentCount === 0) {
+      const newCount = await this.redis.incr(lockKey);
+      if (newCount === 1) {
         await this.redis.expire(lockKey, 86400);
       }
 
@@ -563,7 +561,7 @@ export class CloudActionsService {
     }
 
     if (count > 0) {
-      this.logger.log(`Autopilot queued ${count} SAFE reversible actions for org ${organizationId} (${currentCount}/${DAILY_LIMIT} today)`);
+      this.logger.log(`Autopilot dispatched ${count} SAFE reversible actions for org ${organizationId} (${currentCount}/${DAILY_LIMIT} already used today)`);
     }
     return count;
   }
@@ -727,11 +725,26 @@ export class CloudActionsService {
   }
 
   async executeActionInternal(id: string): Promise<void> {
-    const action = await this.findById(id);
-    await this.prisma.cloudAction.update({ 
-      where: { id }, 
-      data: { status: CloudActionStatus.EXECUTING } 
+    const claimed = await this.prisma.cloudAction.updateMany({
+      where: { id, status: CloudActionStatus.APPROVED },
+      data: { status: CloudActionStatus.EXECUTING },
     });
+
+    if (claimed.count === 0) {
+      const existing = await this.prisma.cloudAction.findUnique({
+        where: { id },
+        select: { status: true },
+      });
+      if (existing) {
+        this.logger.warn(
+          `Skipping execution for action ${id}; current status is ${existing.status}`,
+        );
+        return;
+      }
+      throw new NotFoundException('Action not found');
+    }
+
+    const action = await this.findById(id);
 
     try {
       const credentials = await this.cloudAccountsService.getDecryptedCredentials(
@@ -764,11 +777,31 @@ export class CloudActionsService {
   }
 
   async rollbackActionInternal(id: string): Promise<void> {
-    const action = await this.findById(id);
-    await this.prisma.cloudAction.update({ 
-      where: { id }, 
-      data: { status: CloudActionStatus.EXECUTING } 
+    const claimed = await this.prisma.cloudAction.updateMany({
+      where: {
+        id,
+        status: CloudActionStatus.EXECUTED,
+        rollbackAvailable: false,
+        rolledBackAt: { not: null },
+      },
+      data: { status: CloudActionStatus.EXECUTING },
     });
+
+    if (claimed.count === 0) {
+      const existing = await this.prisma.cloudAction.findUnique({
+        where: { id },
+        select: { status: true, rollbackAvailable: true },
+      });
+      if (existing) {
+        this.logger.warn(
+          `Skipping rollback for action ${id}; current status is ${existing.status}`,
+        );
+        return;
+      }
+      throw new NotFoundException('Action not found');
+    }
+
+    const action = await this.findById(id);
 
     try {
       const credentials = await this.cloudAccountsService.getDecryptedCredentials(
@@ -805,6 +838,21 @@ export class CloudActionsService {
       });
       throw err;
     }
+  }
+
+  private launchActionExecution(payload: ActionJobData): void {
+    setImmediate(() => {
+      const run = payload.isRollback
+        ? this.rollbackActionInternal(payload.actionId)
+        : this.executeActionInternal(payload.actionId);
+
+      void run.catch((error) => {
+        this.logger.error(
+          `Background cloud action failed for ${payload.actionId}: ${(error as Error).message}`,
+          (error as Error).stack,
+        );
+      });
+    });
   }
 
   private async handleAwsAction(action: any, creds: any) {

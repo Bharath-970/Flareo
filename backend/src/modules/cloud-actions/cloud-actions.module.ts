@@ -1,8 +1,6 @@
 import { Module } from '@nestjs/common';
-import { BullModule } from '@nestjs/bull';
-import { CloudActionsService, CLOUD_ACTIONS_QUEUE } from './cloud-actions.service';
+import { CloudActionsService } from './cloud-actions.service';
 import { CloudActionsController } from './cloud-actions.controller';
-import { CloudActionsProcessor } from './cloud-actions.processor';
 import { CloudActionsScheduler } from './cloud-actions.scheduler';
 import { CloudActionsGateway } from './cloud-actions.gateway';
 import { AwsActionsProvider } from './providers/aws-actions.provider';
@@ -14,18 +12,10 @@ import { PrismaModule } from '../../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
 
 @Module({
-  imports: [
-    CloudAccountsModule,
-    PrismaModule,
-    AuthModule,
-    BullModule.registerQueue({
-      name: CLOUD_ACTIONS_QUEUE,
-    }),
-  ],
+  imports: [CloudAccountsModule, PrismaModule, AuthModule],
   controllers: [CloudActionsController],
   providers: [
     CloudActionsService,
-    CloudActionsProcessor,
     CloudActionsScheduler,
     CloudActionsGateway,
     AwsActionsProvider,

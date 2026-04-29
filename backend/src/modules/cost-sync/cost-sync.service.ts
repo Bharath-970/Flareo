@@ -1,9 +1,7 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CloudAccountsService } from '../cloud-accounts/cloud-accounts.service';
-import { InjectQueue } from '@nestjs/bull';
-import { Queue } from 'bull';
 // CloudAccount type will be fully available after `prisma generate`
 type CloudAccount = { id: string; provider: string; encryptedCreds: string; credIv: string; organizationId: string };
 import { SyncStatus } from '@flareo/shared';
@@ -11,8 +9,6 @@ import { CostDataPoint } from '../cloud-accounts/interfaces/cloud-provider.inter
 import { CloudProvider } from '@flareo/shared';
 import { subDays, startOfDay, endOfDay } from 'date-fns';
 import Decimal from 'decimal.js';
-
-export const COST_SYNC_QUEUE = 'cost-sync';
 
 export interface SyncJobData {
   cloudAccountId: string;
@@ -30,11 +26,10 @@ export class CostSyncService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly cloudAccountsService: CloudAccountsService,
     private readonly eventEmitter: EventEmitter2,
-    @InjectQueue(COST_SYNC_QUEUE) private readonly syncQueue: Queue,
   ) { }
 
   async onModuleInit(): Promise<void> {
-    this.logger.log(`Worker registered for queue: ${COST_SYNC_QUEUE}`);
+    this.logger.log('Cost sync service initialized');
   }
 
   async enqueueAllActiveAccounts(daysDelta = 2): Promise<void> {
@@ -46,29 +41,20 @@ export class CostSyncService implements OnModuleInit {
     const startDate = startOfDay(subDays(new Date(), daysDelta));
     const endDate = endOfDay(new Date());
 
-    let enqueued = 0;
+    let processed = 0;
     for (const account of accounts) {
-      const jobId = `sync-${account.id}-${Date.now()}`;
-      await this.syncQueue.add(
-        {
-          cloudAccountId: account.id,
-          organizationId: account.organizationId,
-          provider: account.provider as CloudProvider,
-          startDate: startDate.toISOString(),
-          endDate: endDate.toISOString(),
-        },
-        {
-          jobId,
-          attempts: 3,
-          backoff: { type: 'exponential', delay: 10000 },
-          removeOnComplete: true,
-        },
-      );
-      enqueued++;
+      await this.runSyncJob({
+        cloudAccountId: account.id,
+        organizationId: account.organizationId,
+        provider: account.provider as CloudProvider,
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+      });
+      processed++;
     }
 
     this.logger.log(
-      `Enqueued ${enqueued} sync jobs (delta: ${daysDelta} days)`,
+      `Processed ${processed} sync jobs (delta: ${daysDelta} days)`,
     );
   }
 
@@ -83,22 +69,62 @@ export class CostSyncService implements OnModuleInit {
     const startDate = startOfDay(subDays(new Date(), 30));
     const endDate = endOfDay(new Date());
 
-    await this.syncQueue.add(
-      COST_SYNC_QUEUE,
-      {
-        cloudAccountId: payload.cloudAccountId,
-        organizationId: payload.organizationId,
-        provider: payload.provider,
-        startDate: startDate.toISOString(),
-        endDate: endDate.toISOString(),
+    this.launchSyncJob({
+      cloudAccountId: payload.cloudAccountId,
+      organizationId: payload.organizationId,
+      provider: payload.provider,
+      startDate: startDate.toISOString(),
+      endDate: endDate.toISOString(),
+    });
+  }
+
+  async getRecentJobs(organizationId: string) {
+    return this.prisma.syncJob.findMany({
+      where: {
+        cloudAccount: {
+          organizationId,
+        },
       },
-      {
-        jobId: `initial-sync-${payload.cloudAccountId}`,
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 10000 },
-        removeOnComplete: true,
+      select: {
+        id: true,
+        status: true,
+        startedAt: true,
+        completedAt: true,
+        cloudAccount: {
+          select: {
+            name: true,
+            provider: true,
+          },
+        },
       },
-    );
+      orderBy: [{ startedAt: 'desc' }, { createdAt: 'desc' }],
+      take: 25,
+    });
+  }
+
+  async queueManualSync(
+    accountId: string,
+    organizationId: string,
+  ): Promise<void> {
+    const account = await this.prisma.cloudAccount.findFirst({
+      where: { id: accountId, organizationId, isActive: true },
+      select: { id: true, organizationId: true, provider: true },
+    });
+
+    if (!account) {
+      throw new NotFoundException('Cloud account not found');
+    }
+
+    const startDate = subDays(new Date(), 30);
+    const endDate = new Date();
+
+    this.launchSyncJob({
+      cloudAccountId: account.id,
+      organizationId: account.organizationId,
+      provider: account.provider as CloudProvider,
+      startDate: startDate.toISOString(),
+      endDate: endDate.toISOString(),
+    });
   }
 
   async syncAccount(
@@ -305,5 +331,28 @@ export class CostSyncService implements OnModuleInit {
         },
       });
     }
+  }
+
+  private async runSyncJob(job: SyncJobData): Promise<void> {
+    await this.syncAccount(
+      {
+        id: job.cloudAccountId,
+        organizationId: job.organizationId,
+        provider: job.provider,
+      },
+      new Date(job.startDate),
+      new Date(job.endDate),
+    );
+  }
+
+  private launchSyncJob(job: SyncJobData): void {
+    setImmediate(() => {
+      void this.runSyncJob(job).catch((error) => {
+        this.logger.error(
+          `Background sync failed for account ${job.cloudAccountId}: ${(error as Error).message}`,
+          (error as Error).stack,
+        );
+      });
+    });
   }
 }
